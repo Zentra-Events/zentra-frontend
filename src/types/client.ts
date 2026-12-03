@@ -10,6 +10,10 @@ export interface ClientFormData {
     pan: string;
     gstCertificate: string;
     clientType: ClientType;
+    state: string;
+    stateCode: string;
+    isSez: boolean;
+     customerType?: string;
 }
 
 export interface Client extends ClientFormData {
