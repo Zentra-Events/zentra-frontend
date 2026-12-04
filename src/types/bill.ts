@@ -18,7 +18,8 @@ export type BillStatus =
     | "OVERDUE"
     | "DRAFT"
     | "CANCELLED"
-    | "REJECTED";
+    | "REJECTED"
+    | "CREDIT_NOTE_ISSUED";
 
 /* ------------------------------------------------------------------ */
 /*  Client bill                                                        */

@@ -14,6 +14,7 @@ export const BILL_STATUSES: readonly BillStatus[] = [
     "OVERDUE",
     "CANCELLED",
     "REJECTED",
+    "CREDIT_NOTE_ISSUED",
 ] as const;
 
 export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
@@ -25,6 +26,7 @@ export const BILL_STATUS_LABELS: Record<BillStatus, string> = {
     OVERDUE: "Overdue",
     CANCELLED: "Cancelled",
     REJECTED: "Rejected",
+    CREDIT_NOTE_ISSUED: "Credit Note Issued",
 };
 
 export const BILL_STATUS_VARIANTS: Record<
@@ -39,6 +41,7 @@ export const BILL_STATUS_VARIANTS: Record<
     OVERDUE: "danger",
     CANCELLED: "default",
     REJECTED: "danger",
+    CREDIT_NOTE_ISSUED: "info",
 };
 
 /* ------------------------------------------------------------------ */
