@@ -10,6 +10,9 @@ export const clientFormInitialValues: ClientFormData = {
     pan: "",
     gstCertificate: "",
     clientType: "CORPORATE",
+    state: "",
+    stateCode: "",
+    isSez: false,
 };
 
 export const clientTypeOptions = [

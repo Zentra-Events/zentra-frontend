@@ -6,14 +6,36 @@ import {
     formatExportCurrency,
     type BillDocumentConfig,
     type BillDocumentModel,
+    type BillLineItem,
     type BillExportRow,
     type BillSummaryVariant,
 } from "./bill-document";
-import { getEstimateLogoDataUrl } from "@/lib/estimate-export/estimate-logo";
 
-const LOGO_WIDTH_MM = 32;
-const LOGO_META_GAP_MM = 4;
+async function loadImageAsDataUrl(imagePath: string): Promise<string> {
+    const response = await fetch(imagePath);
 
+    if (!response.ok) {
+        throw new Error("Failed to load company logo");
+    }
+
+    const blob = await response.blob();
+
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+
+        reader.onloadend = () => {
+            if (typeof reader.result === "string") {
+                resolve(reader.result);
+            } else {
+                reject(new Error("Failed to read company logo"));
+            }
+        };
+
+        reader.onerror = () => reject(new Error("Failed to read company logo"));
+
+        reader.readAsDataURL(blob);
+    });
+}
 const PDF_COLORS = {
     titleBg: [231, 231, 231] as [number, number, number],
     headerBg: [230, 224, 248] as [number, number, number],
@@ -22,34 +44,35 @@ const PDF_COLORS = {
     summaryBg: [244, 244, 244] as [number, number, number],
 };
 
-const TABLE_HEAD = [["Sl. No", "Elements", "Details", "nos", "Unit", "Rate", "Amount"]];
+const formatPdfCurrency = (value?: number | null) => formatExportCurrency(Number(value ?? 0));
 
-/** Fixed column widths (mm); Details fills the remaining content width. */
-const PDF_TABLE_FIXED_COLUMNS_MM = {
-    serial: 12,
-    elements: 30,
-    quantity: 10,
-    unit: 12,
-    rate: 18,
-    amount: 22,
-} as const;
+function buildGstCell(item: BillLineItem): string {
+    const igstRate = Number(item.igstRate ?? 0);
+    const igstAmount = Number(item.igstAmount ?? 0);
 
-function buildTableColumnStyles(contentWidth: number) {
-    const fixedTotal = Object.values(PDF_TABLE_FIXED_COLUMNS_MM).reduce(
-        (sum, width) => sum + width,
-        0,
-    );
-    const detailsWidth = Math.max(contentWidth - fixedTotal, 20);
+    const cgstRate = Number(item.cgstRate ?? 0);
+    const cgstAmount = Number(item.cgstAmount ?? 0);
 
-    return {
-        0: { halign: "center" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.serial },
-        1: { halign: "left" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.elements },
-        2: { halign: "left" as const, cellWidth: detailsWidth },
-        3: { halign: "right" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.quantity },
-        4: { halign: "center" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.unit },
-        5: { halign: "right" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.rate },
-        6: { halign: "right" as const, cellWidth: PDF_TABLE_FIXED_COLUMNS_MM.amount },
-    };
+    const sgstRate = Number(item.sgstRate ?? 0);
+    const sgstAmount = Number(item.sgstAmount ?? 0);
+
+    const hasIGST = igstRate > 0 || igstAmount > 0;
+
+    if (hasIGST) {
+        return `IGST ${igstRate}%\n${formatPdfCurrency(igstAmount)}`;
+    }
+
+    const gstLines: string[] = [];
+
+    if (cgstRate > 0 || cgstAmount > 0) {
+        gstLines.push(`CGST ${cgstRate}%`, formatPdfCurrency(cgstAmount));
+    }
+
+    if (sgstRate > 0 || sgstAmount > 0) {
+        gstLines.push(`SGST ${sgstRate}%`, formatPdfCurrency(sgstAmount));
+    }
+
+    return gstLines.length ? gstLines.join("\n") : "—";
 }
 
 function summaryFillColor(variant: BillSummaryVariant): [number, number, number] {
@@ -59,171 +82,772 @@ function summaryFillColor(variant: BillSummaryVariant): [number, number, number]
 }
 
 function summaryFontStyle(variant: BillSummaryVariant): "bold" | undefined {
-    if (variant === "total" || variant === "outstanding") return "bold";
+    if (variant === "total" || variant === "outstanding") {
+        return "bold";
+    }
+
     return undefined;
 }
 
+type CellOptions = {
+    bold?: boolean;
+    fontSize?: number;
+    padding?: number;
+    align?: "left" | "center" | "right";
+    fill?: [number, number, number];
+    color?: [number, number, number];
+};
+
+function drawCell(
+    doc: jsPDF,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    value: string,
+    options: CellOptions = {},
+) {
+    const {
+        bold = false,
+        fontSize = 7,
+        padding = 2,
+        align = "left",
+        fill,
+        color = [0, 0, 0],
+    } = options;
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.15);
+
+    if (fill) {
+        doc.setFillColor(...fill);
+        doc.rect(x, y, width, height, "FD");
+    } else {
+        doc.rect(x, y, width, height, "S");
+    }
+
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(fontSize);
+    doc.setTextColor(...color);
+
+    const text = value || "";
+    const availableWidth = Math.max(width - padding * 2, 2);
+
+    const lines = doc.splitTextToSize(text, availableWidth);
+
+    const lineHeight = fontSize * 0.45;
+    const maxLines = Math.max(1, Math.floor((height - padding * 2) / lineHeight));
+
+    const visibleLines = lines.slice(0, maxLines);
+
+    const textX =
+        align === "right" ? x + width - padding : align === "center" ? x + width / 2 : x + padding;
+
+    doc.text(visibleLines, textX, y + padding + fontSize * 0.35, { align });
+}
+
+function drawSectionHeading(
+    doc: jsPDF,
+    x: number,
+    y: number,
+    width: number,
+    heading: string,
+): number {
+    const height = 8;
+
+    drawCell(doc, x, y, width, height, heading, {
+        bold: true,
+        fontSize: 8,
+        padding: 2,
+        fill: PDF_COLORS.summaryBg,
+    });
+
+    return height;
+}
+
+function drawLabeledCell(
+    doc: jsPDF,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    label: string,
+    value: string,
+) {
+    const labelWidth = Math.min(35, width * 0.38);
+
+    drawCell(doc, x, y, labelWidth, height, label, {
+        bold: true,
+        fontSize: 7,
+    });
+
+    drawCell(doc, x + labelWidth, y, width - labelWidth, height, value, {
+        fontSize: 7,
+    });
+}
+
 /**
- * Render a bill document model to a PDF blob.
- *
- * Follows the layout conventions of the estimate export (title band, meta
- * block with the company logo, grid table, summary block) so bills look like
- * the rest of the application's documents.
+ * Render the complete invoice preview layout into a PDF.
  */
 export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<Blob> {
     const model: BillDocumentModel = buildBillDocumentModel(config);
 
-    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-    const margin = 14;
-    let y = margin;
+    // Landscape gives the 11-column invoice table enough horizontal space.
+    const doc = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+    });
+
+    const margin = 10;
+
     const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+
     const contentWidth = pageWidth - margin * 2;
 
-    const logoDataUrl = await getEstimateLogoDataUrl();
-    const metaTextWidth = logoDataUrl
-        ? contentWidth - LOGO_WIDTH_MM - LOGO_META_GAP_MM - 34
-        : contentWidth - 34;
+    let y = margin;
 
-    doc.setFillColor(...PDF_COLORS.titleBg);
-    doc.rect(margin, y - 4, contentWidth, 11, "F");
-    doc.setFontSize(14);
+    const ensureSpace = (height: number) => {
+        if (y + height > pageHeight - margin) {
+            doc.addPage();
+            y = margin;
+        }
+    };
+
+    // --------------------------------------------------
+    // 1. COMPANY HEADER
+    // --------------------------------------------------
+
+    const companyHeaderHeight = 42;
+    const logoColumnWidth = 55;
+    const companyColumnWidth = contentWidth - logoColumnWidth;
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.2);
+
+    doc.rect(margin, y, companyColumnWidth, companyHeaderHeight);
+
+    doc.rect(margin + companyColumnWidth, y, logoColumnWidth, companyHeaderHeight);
+
+    const issuer = model.issuer;
+
+    doc.setTextColor(0, 0, 0);
+
     doc.setFont("helvetica", "bold");
-    doc.text(model.title, pageWidth / 2, y + 3, { align: "center" });
-    y += 12;
+    doc.setFontSize(11);
 
-    if (model.subtitle) {
-        doc.setFontSize(10);
-        doc.setFont("helvetica", "normal");
-        doc.text(model.subtitle, pageWidth / 2, y, { align: "center" });
-        y += 8;
+    doc.text(issuer?.companyName || "", margin + 4, y + 6);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+
+    const issuerAddress = issuer?.address || "";
+
+    if (issuerAddress) {
+        doc.text(doc.splitTextToSize(issuerAddress, companyColumnWidth - 8), margin + 4, y + 12);
     }
 
-    const metaBlockStartY = y;
-    doc.setFontSize(10);
-    model.meta.forEach(({ label, value }) => {
-        doc.setFont("helvetica", "bold");
-        doc.text(`${label} :`, margin, y);
-        doc.setFont("helvetica", "normal");
-        const wrapped = doc.splitTextToSize(value || "—", Math.max(metaTextWidth, 40));
-        doc.text(wrapped, margin + 34, y);
-        y += Math.max(6, wrapped.length * 4.8);
+    const issuerDetails = [
+        `GSTIN: ${issuer?.gstin || ""}`,
+        `PAN: ${issuer?.pan || ""}`,
+        `State: ${issuer?.state || ""}`,
+        `State Code: ${issuer?.stateCode || ""}`,
+        `Phone: ${issuer?.phone || ""}`,
+        `Email: ${issuer?.email || ""}`,
+    ];
+
+    doc.setFontSize(6.5);
+
+    issuerDetails.forEach((detail, index) => {
+        doc.text(detail, margin + 4, y + 21 + index * 3.2);
     });
-    const metaBlockEndY = y;
 
-    if (logoDataUrl && model.meta.length > 0) {
-        const blockHeight = Math.max(metaBlockEndY - metaBlockStartY, 20);
-        const logoHeight = Math.min(LOGO_WIDTH_MM, blockHeight);
-        const logoX = pageWidth - margin - LOGO_WIDTH_MM;
-        doc.addImage(logoDataUrl, "PNG", logoX, metaBlockStartY, LOGO_WIDTH_MM, logoHeight);
+    // Match the placeholder visible in BillPreviewModal.
+    const logoBoxWidth = 38;
+    const logoBoxHeight = 25;
+
+    const logoBoxX = margin + companyColumnWidth + (logoColumnWidth - logoBoxWidth) / 2;
+
+    const logoBoxY = y + (companyHeaderHeight - logoBoxHeight) / 2;
+
+    if (model.logo) {
+        try {
+            const logoData = await loadImageAsDataUrl(model.logo);
+
+            doc.addImage(
+                logoData,
+                "JPEG",
+                logoBoxX,
+                logoBoxY,
+                logoBoxWidth,
+                logoBoxHeight,
+                undefined,
+                "FAST",
+            );
+        } catch (error) {
+            console.error("Failed to add company logo to PDF:", error);
+        }
     }
 
-    y += 4;
+    y += companyHeaderHeight;
+
+    // --------------------------------------------------
+    // 2. INVOICE TITLE
+    // --------------------------------------------------
+
+    drawCell(doc, margin, y, contentWidth, 10, "INVOICE", {
+        bold: true,
+        fontSize: 12,
+        align: "center",
+        fill: PDF_COLORS.titleBg,
+    });
+
+    y += 10;
+
+    // --------------------------------------------------
+    // 3. INVOICE DETAILS
+    // --------------------------------------------------
+
+    const invoice = model.invoiceDetails;
+
+    const leftDetails = [
+        {
+            label: "Invoice Number",
+            value: invoice?.invoiceNumber || model.billNumber || "",
+        },
+        {
+            label: "Invoice Date",
+            value: invoice?.invoiceDate || model.billDate || "",
+        },
+        {
+            label: "Date of Supply",
+            value: invoice?.dateOfSupply || "",
+        },
+        {
+            label: "Reverse Charge Applicable",
+            value: invoice?.reverseCharge === true ? "Yes" : "No",
+        },
+    ];
+
+    const rightDetails = [
+        {
+            label: "Place of Supply",
+            value: invoice?.placeOfSupply || "",
+        },
+        {
+            label: "State",
+            value: invoice?.state || "",
+        },
+        {
+            label: "State Code",
+            value: invoice?.stateCode || "",
+        },
+        {
+            label: "SEZ",
+            value: invoice?.sez || "",
+        },
+    ];
+
+    const detailColumnWidth = contentWidth / 2;
+    const detailRowHeight = 8;
+
+    leftDetails.forEach((entry, index) => {
+        drawLabeledCell(
+            doc,
+            margin,
+            y + index * detailRowHeight,
+            detailColumnWidth,
+            detailRowHeight,
+            entry.label,
+            entry.value,
+        );
+    });
+
+    rightDetails.forEach((entry, index) => {
+        drawLabeledCell(
+            doc,
+            margin + detailColumnWidth,
+            y + index * detailRowHeight,
+            detailColumnWidth,
+            detailRowHeight,
+            entry.label,
+            entry.value,
+        );
+    });
+
+    y += detailRowHeight * 4;
+
+    // --------------------------------------------------
+    // 4. BILL TO PARTY
+    // --------------------------------------------------
+
+    const billTo = model.billTo;
+
+    y += 2;
+
+    y += drawSectionHeading(doc, margin, y, contentWidth, "BILL TO PARTY");
+
+    const billToColumnWidth = contentWidth / 2;
+    const billToStartY = y;
+
+    const billToLeft = [
+        {
+            label: "Name",
+            value: billTo?.name || "",
+            height: 7,
+        },
+        {
+            label: "PAN",
+            value: billTo?.pan || "",
+            height: 7,
+        },
+        {
+            label: "GSTIN",
+            value: billTo?.gstin || "",
+            height: 7,
+        },
+    ];
+
+    const billToRight = [
+        {
+            label: "Address",
+            value: billTo?.address || "",
+            height: 21,
+        },
+    ];
+
+    let leftY = billToStartY;
+
+    billToLeft.forEach(entry => {
+        drawCell(
+            doc,
+            margin,
+            leftY,
+            billToColumnWidth,
+            entry.height,
+            `${entry.label}: ${entry.value}`,
+            {
+                fontSize: 7,
+                padding: 3,
+            },
+        );
+
+        leftY += entry.height;
+    });
+
+    let rightY = billToStartY;
+
+    billToRight.forEach(entry => {
+        drawCell(
+            doc,
+            margin + billToColumnWidth,
+            rightY,
+            billToColumnWidth,
+            entry.height,
+            `${entry.label}: ${entry.value}`,
+            {
+                fontSize: 7,
+                padding: 3,
+            },
+        );
+
+        rightY += entry.height;
+    });
+
+    y = billToStartY + 27;
+
+    // --------------------------------------------------
+    // 5. INVOICE ITEM TABLE
+    // --------------------------------------------------
+
+    y += 3;
 
     const itemRows: RowInput[] = [];
-    const summaryRows: RowInput[] = [];
 
     model.rows.forEach((row: BillExportRow) => {
-        if (row.type === "item") {
-            itemRows.push([
-                String(row.serial),
-                row.item.name,
-                row.item.details,
-                String(row.item.quantity ?? 0),
-                row.item.unit,
-                formatExportCurrency(row.item.rate),
-                formatExportCurrency(row.item.amount),
-            ]);
-        }
+        if (row.type !== "item") return;
+
+        const item = row.item;
+
+        itemRows.push([
+            String(row.serial),
+
+            [item.name, item.details].filter(Boolean).join("\n") || "—",
+
+            item.sacHsnCode ? `${item.itemType || "SAC"} - ${item.sacHsnCode}` : "—",
+
+            String(item.quantity ?? 0),
+
+            item.unit || "—",
+
+            formatPdfCurrency(item.rate),
+
+            formatPdfCurrency(item.amount),
+
+            formatPdfCurrency(item.discount ?? 0),
+
+            formatPdfCurrency(item.taxableValue ?? item.amount),
+
+            buildGstCell(item),
+
+            formatPdfCurrency(item.total ?? item.amount),
+        ]);
     });
 
-    // The summary rows live in their own collection on the model, so they are
-    // collected from `model.summary` and not from the shared row list.
-    model.summary.forEach(row => {
-        summaryRows.push([row.label, formatExportCurrency(row.value)]);
-    });
+    const tableHead = [
+        [
+            "S. No.",
+            "Description",
+            "SAC / HSN",
+            "Qty",
+            "Unit",
+            "Rate",
+            "Amount",
+            "Discount",
+            "Taxable Value",
+            "GST",
+            "Total",
+        ],
+    ];
 
     if (itemRows.length > 0) {
         autoTable(doc, {
             startY: y,
-            head: TABLE_HEAD,
+            head: tableHead,
             body: itemRows,
             tableWidth: contentWidth,
             theme: "grid",
+
             styles: {
-                fontSize: 8,
-                cellPadding: 2,
+                font: "helvetica",
+                fontSize: 6.5,
+                cellPadding: 1,
                 lineColor: [0, 0, 0],
                 lineWidth: 0.1,
                 overflow: "linebreak",
+                valign: "middle",
+                textColor: [0, 0, 0],
             },
+
             headStyles: {
                 fillColor: PDF_COLORS.headerBg,
                 textColor: [0, 0, 0],
                 fontStyle: "bold",
+                fontSize: 6.5,
                 halign: "center",
+                cellPadding: 1,
             },
-            columnStyles: buildTableColumnStyles(contentWidth),
-            margin: { left: margin, right: margin },
+
+            columnStyles: {
+                0: { halign: "center" },
+                1: { halign: "left" },
+                2: {
+                    halign: "center",
+                    overflow: "ellipsize",
+                },
+                3: { halign: "center" },
+                4: { halign: "center" },
+                5: { halign: "right" },
+                6: { halign: "right" },
+                7: { halign: "right" },
+                8: { halign: "right" },
+                9: { halign: "center" },
+                10: {
+                    halign: "right",
+                    fontStyle: "bold",
+                },
+            },
+
+            showHead: "everyPage",
+
+            margin: {
+                left: margin,
+                right: margin,
+                bottom: margin,
+            },
         });
+
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        y = (doc as any).lastAutoTable.finalY as number;
-        y += 4;
+        y = (doc as any).lastAutoTable.finalY + 4;
+    } else {
+        ensureSpace(12);
+
+        drawCell(doc, margin, y, contentWidth, 12, "No bill items available", {
+            align: "center",
+            fontSize: 8,
+        });
+
+        y += 12;
     }
+
+    // --------------------------------------------------
+    // 6. INVOICE SUMMARY
+    // --------------------------------------------------
+
+    ensureSpace(18);
+
+    y += drawSectionHeading(doc, margin, y, contentWidth, "INVOICE SUMMARY");
+
+    const summaryRows: RowInput[] = model.summary.map(row => [
+        row.label,
+        formatPdfCurrency(row.value),
+    ]);
 
     if (summaryRows.length > 0) {
+        const summaryWidth = Math.min(115, contentWidth);
+
         autoTable(doc, {
             startY: y,
-            head: [["Bill Summary", "Amount"]],
             body: summaryRows,
-            tableWidth: contentWidth,
+            tableWidth: summaryWidth,
             theme: "grid",
+
             styles: {
-                fontSize: 9,
-                cellPadding: 2.5,
+                fontSize: 7.5,
+                cellPadding: 1.8,
                 lineColor: [0, 0, 0],
                 lineWidth: 0.1,
-            },
-            headStyles: {
-                fillColor: PDF_COLORS.headerBg,
                 textColor: [0, 0, 0],
-                fontStyle: "bold",
             },
+
             columnStyles: {
-                0: { halign: "left" as const, cellWidth: Math.max(contentWidth - 32, 40) },
-                1: { halign: "right" as const, cellWidth: 32 },
+                0: { halign: "left" },
+                1: { halign: "right" },
             },
+
             didParseCell: data => {
                 if (data.section !== "body") return;
+
                 const row = model.summary[data.row.index];
+
                 if (!row) return;
+
                 data.cell.styles.fillColor = summaryFillColor(row.variant);
+
                 const fontStyle = summaryFontStyle(row.variant);
-                if (fontStyle) data.cell.styles.fontStyle = fontStyle;
+
+                if (fontStyle) {
+                    data.cell.styles.fontStyle = fontStyle;
+                }
             },
-            margin: { left: margin, right: margin },
+
+            margin: {
+                left: pageWidth - margin - summaryWidth,
+                right: margin,
+                bottom: margin,
+            },
         });
+
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        y = (doc as any).lastAutoTable.finalY as number;
-        y += 4;
+        y = (doc as any).lastAutoTable.finalY + 3;
     }
 
+    // --------------------------------------------------
+    // 7. AMOUNT IN WORDS
+    // --------------------------------------------------
+
+    const amountWords = model.amountInWords || "";
+
+    const amountWordsLines = doc.splitTextToSize(amountWords, contentWidth - 35);
+
+    const amountWordsHeight = Math.max(12, amountWordsLines.length * 4 + 5);
+
+    ensureSpace(amountWordsHeight);
+
+    doc.setDrawColor(0, 0, 0);
+    doc.rect(margin, y, contentWidth, amountWordsHeight);
+
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    doc.text("Amount in words:", margin, y);
+    doc.setFontSize(7.5);
+
+    doc.text("Amount in Words:", margin + 3, y + 5);
+
     doc.setFont("helvetica", "normal");
-    doc.text(doc.splitTextToSize(model.amountInWords, contentWidth - 40), margin + 34, y);
+
+    doc.text(amountWordsLines, margin + 36, y + 5);
+
+    y += amountWordsHeight;
+
+    // --------------------------------------------------
+    // 8. ADDITIONAL EVENT DETAILS
+    // --------------------------------------------------
+
+    const additionalMeta = model.meta.filter(
+        entry => !["Client", "Billing Address", "GSTIN", "PAN"].includes(entry.label),
+    );
+
+    if (additionalMeta.length > 0) {
+        ensureSpace(18);
+
+        y += 3;
+
+        y += drawSectionHeading(doc, margin, y, contentWidth, "ADDITIONAL DETAILS");
+
+        const metaColumnWidth = contentWidth / 2;
+
+        for (let index = 0; index < additionalMeta.length; index += 2) {
+            ensureSpace(9);
+
+            const leftEntry = additionalMeta[index];
+            const rightEntry = additionalMeta[index + 1];
+
+            drawCell(
+                doc,
+                margin,
+                y,
+                metaColumnWidth,
+                9,
+                `${leftEntry.label}: ${leftEntry.value || ""}`,
+                { fontSize: 7 },
+            );
+
+            if (rightEntry) {
+                drawCell(
+                    doc,
+                    margin + metaColumnWidth,
+                    y,
+                    metaColumnWidth,
+                    9,
+                    `${rightEntry.label}: ${rightEntry.value || ""}`,
+                    { fontSize: 7 },
+                );
+            }
+
+            y += 9;
+        }
+    }
+
+    // --------------------------------------------------
+    // 9. BANK DETAILS AND TERMS
+    // --------------------------------------------------
+
+    const footer = model.footer;
+
+    const terms = footer?.termsAndConditions ?? [];
+
+    const termsHeight = Math.max(28, 7 + terms.length * 5);
+
+    const bankBodyHeight = Math.max(35, termsHeight);
+    const bankSectionHeight = 8 + bankBodyHeight;
+
+    // Reserve space for bank details, terms and signatures together.
+    // This prevents the signature section from moving to a separate page.
+    ensureSpace(bankSectionHeight + 3 + 28 + 3);
+    y += 3;
+
+    const footerColumnWidth = contentWidth / 2;
+
+    drawSectionHeading(doc, margin, y, footerColumnWidth, "BANK DETAILS");
+
+    drawSectionHeading(
+        doc,
+        margin + footerColumnWidth,
+        y,
+        footerColumnWidth,
+        "TERMS AND CONDITIONS",
+    );
+
+    y += 8;
+
+    // Bank details
+    const bankDetails = [
+        `Bank Name: ${footer?.bankName || ""}`,
+
+        `Account Number: ${footer?.accountNumber || ""}`,
+        `IFSC: ${footer?.ifsc || ""}`,
+        `Branch: ${footer?.branch || ""}`,
+    ];
+
+    // Bank details - distribute rows evenly to match Terms box height
+    const bankRowHeight = bankBodyHeight / bankDetails.length;
+
+    bankDetails.forEach((detail, index) => {
+        drawCell(doc, margin, y + index * bankRowHeight, footerColumnWidth, bankRowHeight, detail, {
+            fontSize: 7,
+            padding: 3,
+        });
+    });
+
+    // Terms and conditions
+    const termsText = terms.map((term, index) => `${index + 1}. ${term}`).join("\n");
+
+    drawCell(doc, margin + footerColumnWidth, y, footerColumnWidth, bankBodyHeight, termsText, {
+        fontSize: 7,
+        padding: 3,
+    });
+
+    y += bankBodyHeight;
+
+    // --------------------------------------------------
+    // 10. COMMON SEAL AND AUTHORIZED SIGNATORY
+    // --------------------------------------------------
+
+    ensureSpace(38);
+
+    const signatureHeight = 25;
+
+    const leftSignatureX = margin;
+    const rightSignatureX = margin + footerColumnWidth;
+
+    drawCell(doc, leftSignatureX, y, footerColumnWidth, signatureHeight, "");
+
+    drawCell(doc, rightSignatureX, y, footerColumnWidth, signatureHeight, "");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7.5);
+
+    doc.text("COMMON SEAL", leftSignatureX + 3, y + 5);
+
+    doc.text(`For ${issuer?.companyName || ""}`, rightSignatureX + footerColumnWidth - 3, y + 5, {
+        align: "right",
+    });
+
+    doc.setLineWidth(0.2);
+
+    doc.line(
+        rightSignatureX + footerColumnWidth - 42,
+        y + 25,
+        rightSignatureX + footerColumnWidth - 3,
+        y + 25,
+    );
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(7);
+
+    doc.text("Authorized Signatory", rightSignatureX + footerColumnWidth - 3, y + 29, {
+        align: "right",
+    });
+
+    doc.setFont("helvetica", "normal");
+
+    doc.text(footer?.authorizedSignatory || "", rightSignatureX + footerColumnWidth - 3, y + 33, {
+        align: "right",
+    });
+
+    doc.setFont("helvetica", "normal");
+
+    doc.text(footer?.commonSealText || "", leftSignatureX + 3, y + 12);
 
     return doc.output("blob");
 }
 
-/** Render a bill document model to a PDF and trigger a browser download. */
+/**
+ * Generate and download the complete invoice PDF.
+ */
 export async function downloadBillPdf(config: BillDocumentConfig): Promise<void> {
     const model = buildBillDocumentModel(config);
+
     const blob = await generateBillPdfBlob(config);
+
     const url = window.URL.createObjectURL(blob);
+
     const anchor = document.createElement("a");
+
     anchor.href = url;
     anchor.download = `${model.filenameBase}.pdf`;
+
     anchor.click();
+
     window.URL.revokeObjectURL(url);
 }

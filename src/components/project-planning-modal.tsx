@@ -123,7 +123,7 @@ export function ProjectPlanningModal({
         // Load items from eventData if available
         if (Array.isArray(eventData?.items) && eventData.items.length > 0) {
             setRows(
-                eventData.items.map((item) => {
+                eventData.items.map(item => {
                     const it = item as EventItemRow;
                     return {
                         category: it.category || "",
@@ -141,7 +141,7 @@ export function ProjectPlanningModal({
                         description: it.description || "",
                         finalAmt: it.finalAmt || 0,
                     };
-                })
+                }),
             );
         }
 
@@ -246,7 +246,7 @@ export function ProjectPlanningModal({
     const handleAdditionalCostRowChange = (
         index: number,
         field: keyof AdditionalCostRow,
-        value: string | number
+        value: string | number,
     ) => {
         const newAdditionalCosts = [...additionalCosts];
         newAdditionalCosts[index] = {
@@ -284,7 +284,7 @@ export function ProjectPlanningModal({
             // Filter out incomplete rows
             const completeRows = rows.filter(row => row.category && row.item);
             const completeAdditionalCosts = additionalCosts.filter(
-                cost => cost.item && cost.amount > 0
+                cost => cost.item && cost.amount > 0,
             );
 
             // Map to backend EventItem model fields
@@ -378,8 +378,6 @@ export function ProjectPlanningModal({
                 setSendingEmail(false);
                 return;
             }
-
-            console.log("Sending email to:", toList, "CC:", ccList);
 
             toList.forEach(email => formData.append("to", email));
             ccList.forEach(email => formData.append("cc", email));
@@ -482,12 +480,15 @@ export function ProjectPlanningModal({
                         {isInventoryOpen && (
                             <>
                                 {Object.entries(
-                                    rows.reduce((acc, row, idx) => {
-                                        const cat = row.category || "Uncategorized";
-                                        if (!acc[cat]) acc[cat] = [];
-                                        acc[cat].push({ ...row, _idx: idx });
-                                        return acc;
-                                    }, {} as Record<string, (EventItemRow & { _idx: number })[]>)
+                                    rows.reduce(
+                                        (acc, row, idx) => {
+                                            const cat = row.category || "Uncategorized";
+                                            if (!acc[cat]) acc[cat] = [];
+                                            acc[cat].push({ ...row, _idx: idx });
+                                            return acc;
+                                        },
+                                        {} as Record<string, (EventItemRow & { _idx: number })[]>,
+                                    ),
                                 ).map(([category, items]) => (
                                     <div
                                         key={category}
@@ -561,10 +562,10 @@ export function ProjectPlanningModal({
                                                                         new Set(
                                                                             inventoryList
                                                                                 .map(
-                                                                                    i => i.category
+                                                                                    i => i.category,
                                                                                 )
-                                                                                .filter(Boolean)
-                                                                        )
+                                                                                .filter(Boolean),
+                                                                        ),
                                                                     ).map(c => ({
                                                                         value: c,
                                                                         label: c as string,
@@ -577,13 +578,19 @@ export function ProjectPlanningModal({
                                                                               }
                                                                             : null
                                                                     }
-                                                                    onChange={(selected) =>
+                                                                    onChange={selected =>
                                                                         handleRowChange(
                                                                             row._idx,
                                                                             "category",
                                                                             selected
-                                                                                ? (selected as { value: string | number }).value
-                                                                                : ""
+                                                                                ? (
+                                                                                      selected as {
+                                                                                          value:
+                                                                                              | string
+                                                                                              | number;
+                                                                                      }
+                                                                                  ).value
+                                                                                : "",
                                                                         )
                                                                     }
                                                                     placeholder="Select or Create..."
@@ -602,10 +609,10 @@ export function ProjectPlanningModal({
                                                                             inventoryList
                                                                                 .map(
                                                                                     i =>
-                                                                                        i.subCategory
+                                                                                        i.subCategory,
                                                                                 )
-                                                                                .filter(Boolean)
-                                                                        )
+                                                                                .filter(Boolean),
+                                                                        ),
                                                                     ).map(c => ({
                                                                         value: c,
                                                                         label: c as string,
@@ -618,13 +625,19 @@ export function ProjectPlanningModal({
                                                                               }
                                                                             : null
                                                                     }
-                                                                    onChange={(selected) =>
+                                                                    onChange={selected =>
                                                                         handleRowChange(
                                                                             row._idx,
                                                                             "subCategory",
                                                                             selected
-                                                                                ? (selected as { value: string | number }).value
-                                                                                : ""
+                                                                                ? (
+                                                                                      selected as {
+                                                                                          value:
+                                                                                              | string
+                                                                                              | number;
+                                                                                      }
+                                                                                  ).value
+                                                                                : "",
                                                                         )
                                                                     }
                                                                     placeholder="Optional..."
@@ -651,7 +664,7 @@ export function ProjectPlanningModal({
                                                                                 handleRowChange(
                                                                                     row._idx,
                                                                                     "inventoryType",
-                                                                                    "self"
+                                                                                    "self",
                                                                                 )
                                                                             }
                                                                         />
@@ -672,7 +685,7 @@ export function ProjectPlanningModal({
                                                                                 handleRowChange(
                                                                                     row._idx,
                                                                                     "inventoryType",
-                                                                                    "external"
+                                                                                    "external",
                                                                                 )
                                                                             }
                                                                         />
@@ -693,11 +706,11 @@ export function ProjectPlanningModal({
                                                                                 inv =>
                                                                                     !row.category ||
                                                                                     inv.category ===
-                                                                                        row.category
+                                                                                        row.category,
                                                                             )
                                                                             .map(inv => ({
                                                                                 value: String(
-                                                                                    inv.id || ""
+                                                                                    inv.id || "",
                                                                                 ),
                                                                                 label: `${
                                                                                     inv.itemName
@@ -716,25 +729,36 @@ export function ProjectPlanningModal({
                                                                                           inventoryList.find(
                                                                                               i =>
                                                                                                   String(
-                                                                                                      i.id
+                                                                                                      i.id,
                                                                                                   ) ===
-                                                                                                  row.inventoryID
+                                                                                                  row.inventoryID,
                                                                                           )
                                                                                               ?.itemName ||
                                                                                           row.item,
                                                                                   }
                                                                                 : row.item
-                                                                                ? {
-                                                                                      value: row.item,
-                                                                                      label: row.item,
-                                                                                  }
-                                                                                : null
+                                                                                  ? {
+                                                                                        value: row.item,
+                                                                                        label: row.item,
+                                                                                    }
+                                                                                  : null
                                                                         }
-        onChange={(selected) => {
-            const newRows = [
-                ...rows,
-            ];
-            const sel = selected as { value: string | number; __isNew__?: boolean; data?: { id?: string; itemName?: string; price?: number } } | null;
+                                                                        onChange={selected => {
+                                                                            const newRows = [
+                                                                                ...rows,
+                                                                            ];
+                                                                            const sel =
+                                                                                selected as {
+                                                                                    value:
+                                                                                        | string
+                                                                                        | number;
+                                                                                    __isNew__?: boolean;
+                                                                                    data?: {
+                                                                                        id?: string;
+                                                                                        itemName?: string;
+                                                                                        price?: number;
+                                                                                    };
+                                                                                } | null;
                                                                             if (
                                                                                 sel &&
                                                                                 sel.__isNew__
@@ -746,7 +770,9 @@ export function ProjectPlanningModal({
                                                                                         ],
                                                                                         inventoryID:
                                                                                             "",
-                                                                                        item: String(sel.value),
+                                                                                        item: String(
+                                                                                            sel.value,
+                                                                                        ),
                                                                                     };
                                                                             } else if (
                                                                                 sel &&
@@ -762,16 +788,14 @@ export function ProjectPlanningModal({
                                                                                                 sel
                                                                                                     .data
                                                                                                     .id ||
-                                                                                                    ""
+                                                                                                    "",
                                                                                             ),
                                                                                         item:
-                                                                                            sel
-                                                                                                .data
+                                                                                            sel.data
                                                                                                 .itemName ||
                                                                                             "",
                                                                                         pricePerItem:
-                                                                                            sel
-                                                                                                .data
+                                                                                            sel.data
                                                                                                 .price ||
                                                                                             0,
                                                                                     };
@@ -807,10 +831,10 @@ export function ProjectPlanningModal({
                                                                         options={vendorList.map(
                                                                             v => ({
                                                                                 value: String(
-                                                                                    v.id || ""
+                                                                                    v.id || "",
                                                                                 ),
                                                                                 label: v.name as string,
-                                                                            })
+                                                                            }),
                                                                         )}
                                                                         value={
                                                                             row.vendor
@@ -820,34 +844,47 @@ export function ProjectPlanningModal({
                                                                                           vendorList.find(
                                                                                               v =>
                                                                                                   String(
-                                                                                                      v.id
+                                                                                                      v.id,
                                                                                                   ) ===
-                                                                                                  row.vendor
+                                                                                                  row.vendor,
                                                                                           )?.name ||
                                                                                           row.vendor,
                                                                                   }
                                                                                 : null
                                                                         }
-                                                                        onChange={(selected) =>
+                                                                        onChange={selected =>
                                                                             handleRowChange(
                                                                                 row._idx,
                                                                                 "vendor",
                                                                                 selected
-                                                                                    ? (selected as { value: string | number }).value
-                                                                                    : ""
+                                                                                    ? (
+                                                                                          selected as {
+                                                                                              value:
+                                                                                                  | string
+                                                                                                  | number;
+                                                                                          }
+                                                                                      ).value
+                                                                                    : "",
                                                                             )
                                                                         }
-                                                                    placeholder={
-                                                                        loadingVendors
-                                                                            ? "Loading..."
-                                                                            : "Select or Create..."
-                                                                    }
-                                                                    className="text-sm mt-1"
-                                                                    classNamePrefix="react-select"
-                                                                    filterOption={(option, inputValue) =>
-                                                                        option.label.toLowerCase().includes(inputValue.toLowerCase())
-                                                                    }
-                                                                    isClearable
+                                                                        placeholder={
+                                                                            loadingVendors
+                                                                                ? "Loading..."
+                                                                                : "Select or Create..."
+                                                                        }
+                                                                        className="text-sm mt-1"
+                                                                        classNamePrefix="react-select"
+                                                                        filterOption={(
+                                                                            option,
+                                                                            inputValue,
+                                                                        ) =>
+                                                                            option.label
+                                                                                .toLowerCase()
+                                                                                .includes(
+                                                                                    inputValue.toLowerCase(),
+                                                                                )
+                                                                        }
+                                                                        isClearable
                                                                     />
                                                                 </div>
                                                             )}
@@ -864,7 +901,7 @@ export function ProjectPlanningModal({
                                                                         handleRowChange(
                                                                             row._idx,
                                                                             "item",
-                                                                            e.target.value
+                                                                            e.target.value,
                                                                         )
                                                                     }
                                                                     placeholder="Item name"
@@ -883,8 +920,8 @@ export function ProjectPlanningModal({
                                                                             row._idx,
                                                                             "quantity",
                                                                             parseInt(
-                                                                                e.target.value
-                                                                            ) || 0
+                                                                                e.target.value,
+                                                                            ) || 0,
                                                                         )
                                                                     }
                                                                     min="1"
@@ -903,8 +940,8 @@ export function ProjectPlanningModal({
                                                                             row._idx,
                                                                             "pricePerItem",
                                                                             parseFloat(
-                                                                                e.target.value
-                                                                            ) || 0
+                                                                                e.target.value,
+                                                                            ) || 0,
                                                                         )
                                                                     }
                                                                     min="0"
@@ -924,8 +961,8 @@ export function ProjectPlanningModal({
                                                                             row._idx,
                                                                             "days",
                                                                             parseFloat(
-                                                                                e.target.value
-                                                                            ) || 0
+                                                                                e.target.value,
+                                                                            ) || 0,
                                                                         )
                                                                     }
                                                                     min="0"
@@ -952,7 +989,7 @@ export function ProjectPlanningModal({
                                                                         handleRowChange(
                                                                             row._idx,
                                                                             "startDate",
-                                                                            e.target.value
+                                                                            e.target.value,
                                                                         )
                                                                     }
                                                                     className="text-sm mt-1"
@@ -969,7 +1006,7 @@ export function ProjectPlanningModal({
                                                                         handleRowChange(
                                                                             row._idx,
                                                                             "endDate",
-                                                                            e.target.value
+                                                                            e.target.value,
                                                                         )
                                                                     }
                                                                     className="text-sm mt-1"
@@ -989,7 +1026,7 @@ export function ProjectPlanningModal({
                                                                             handleRowChange(
                                                                                 row._idx,
                                                                                 "deadlineDate",
-                                                                                e.target.value
+                                                                                e.target.value,
                                                                             )
                                                                         }
                                                                         className="text-sm mt-1"
@@ -1008,7 +1045,7 @@ export function ProjectPlanningModal({
                                                                     handleRowChange(
                                                                         row._idx,
                                                                         "description",
-                                                                        e.target.value
+                                                                        e.target.value,
                                                                     )
                                                                 }
                                                                 placeholder="Description"
@@ -1071,7 +1108,7 @@ export function ProjectPlanningModal({
                                                             handleAdditionalCostRowChange(
                                                                 index,
                                                                 "item",
-                                                                e.target.value
+                                                                e.target.value,
                                                             )
                                                         }
                                                         placeholder="e.g., Permits, Security"
@@ -1089,7 +1126,7 @@ export function ProjectPlanningModal({
                                                             handleAdditionalCostRowChange(
                                                                 index,
                                                                 "amount",
-                                                                parseFloat(e.target.value) || 0
+                                                                parseFloat(e.target.value) || 0,
                                                             )
                                                         }
                                                         min="0"
@@ -1109,7 +1146,7 @@ export function ProjectPlanningModal({
                                                             handleAdditionalCostRowChange(
                                                                 index,
                                                                 "remarks",
-                                                                e.target.value
+                                                                e.target.value,
                                                             )
                                                         }
                                                         placeholder="Add any notes"
@@ -1327,7 +1364,7 @@ export function ProjectPlanningModal({
                                 variant="outline"
                                 onClick={() => {
                                     const previewContent = document.getElementById(
-                                        "estimate-preview-content"
+                                        "estimate-preview-content",
                                     );
                                     if (!previewContent) return;
                                     const printWindow = window.open("", "_blank");
@@ -1472,7 +1509,7 @@ export function ProjectPlanningModal({
                                                             year: "numeric",
                                                             month: "long",
                                                             day: "numeric",
-                                                        }
+                                                        },
                                                     )}</p>
                                                 </div>
                                                 <div class="logo-container">
@@ -1546,7 +1583,7 @@ export function ProjectPlanningModal({
                                     <span className="font-medium">
                                         {eventData.eventStartDate
                                             ? new Date(
-                                                  eventData.eventStartDate
+                                                  eventData.eventStartDate,
                                               ).toLocaleDateString()
                                             : "-"}
                                         {" - "}
@@ -1570,12 +1607,15 @@ export function ProjectPlanningModal({
                         <div>
                             <h3 className="text-lg font-semibold mb-3">Event Items</h3>
                             {Object.entries(
-                                rows.reduce((acc, row) => {
-                                    if (!row.category || !row.item) return acc;
-                                    if (!acc[row.category]) acc[row.category] = [];
-                                    acc[row.category].push(row);
-                                    return acc;
-                                }, {} as Record<string, EventItemRow[]>)
+                                rows.reduce(
+                                    (acc, row) => {
+                                        if (!row.category || !row.item) return acc;
+                                        if (!acc[row.category]) acc[row.category] = [];
+                                        acc[row.category].push(row);
+                                        return acc;
+                                    },
+                                    {} as Record<string, EventItemRow[]>,
+                                ),
                             ).map(([category, items]) => (
                                 <div
                                     key={category}
@@ -1688,11 +1728,11 @@ export function ProjectPlanningModal({
                                                 (Number(item.quantity) || 0) *
                                                     (Number(item.pricePerItem) || 0) *
                                                     (Number(item.days) || 0),
-                                            0
+                                            0,
                                         ) +
                                         additionalCosts.reduce(
                                             (sum, cost) => sum + Number(cost.amount || 0),
-                                            0
+                                            0,
                                         )
                                     ).toFixed(2)}
                                 </span>

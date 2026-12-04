@@ -5,10 +5,25 @@ export interface BillItemRow {
     name: string;
     details?: string;
     quantity: number;
+    itemType?: "SAC" | "HSN";
+    sacHsnCode?: string;
+    reverseChargeApplicable?: boolean;
     unit?: string;
     rate: number;
     amount: number;
     vendor?: string;
+     days?: number;
+
+       // Optional GST invoice fields
+    discount?: number;
+    taxableValue?: number;
+    igstRate?: number;
+    igstAmount?: number;
+    cgstRate?: number;
+    cgstAmount?: number;
+    sgstRate?: number;
+    sgstAmount?: number;
+    total?: number;
 }
 
 interface BillItemsTableProps {

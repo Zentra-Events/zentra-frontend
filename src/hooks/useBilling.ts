@@ -189,11 +189,30 @@ export function useBilling({
             // The backend stores client bills without an event column, so the
             // event linkage lives in the bill number. A bill that already
             // carries this event's number means a bill was already raised.
-            const reference = body.billNo?.trim() || buildClientBillNumber(eventID);
-            if (clientBills.some(bill => (bill.billNo ?? "") === reference)) {
-                toast.error("A client bill has already been generated for this event.");
-                return false;
-            }
+           const firstBillNumber = buildClientBillNumber(eventID, 1);
+const billNumberPrefix = firstBillNumber.replace(/001$/, "");
+
+const existingSequences = clientBills
+    .map(bill => {
+        const billNo = bill.billNo ?? "";
+
+        if (!billNo.startsWith(billNumberPrefix)) return 0;
+
+        const sequence = billNo.slice(billNumberPrefix.length);
+
+        return /^\d+$/.test(sequence) ? Number(sequence) : 0;
+    });
+
+const nextSequence = Math.max(0, ...existingSequences) + 1;
+
+const reference =
+    body.billNo?.trim() ||
+    buildClientBillNumber(eventID, nextSequence);
+
+if (clientBills.some(bill => (bill.billNo ?? "") === reference)) {
+    toast.error("This client bill number already exists.");
+    return false;
+}
 
             inFlight.current = true;
             setGenerating(true);

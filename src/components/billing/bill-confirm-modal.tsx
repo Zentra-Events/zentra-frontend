@@ -108,6 +108,8 @@ export interface ClientBillFormValues {
     phonecompany: string;
     estimateNo: string;
     enquiryCordinate: string;
+    billRecivedFromClient: string;
+    tdsPaidByClient: string;
 }
 
 interface ClientBillConfirmModalProps {
@@ -172,7 +174,7 @@ export function ClientBillConfirmModal({
 
     const handleSubmit = async () => {
         const nextErrors: Partial<Record<keyof ClientBillFormValues, string>> = {};
-        if (!values.billNo.trim()) nextErrors.billNo = "Bill number is required";
+        if (isEdit && !values.billNo.trim()) { nextErrors.billNo = "Bill number is required";}
         if (!values.billDate.trim()) nextErrors.billDate = "Bill date is required";
 
         if (Object.keys(nextErrors).length > 0) {
@@ -191,7 +193,7 @@ export function ClientBillConfirmModal({
             phonecompany: values.phonecompany.trim(),
             estimateNo: values.estimateNo.trim(),
             enquiryCordinate: values.enquiryCordinate.trim(),
-        });
+              });
 
         if (ok === false) {
             setSubmitError(
@@ -251,14 +253,15 @@ export function ClientBillConfirmModal({
                                 <Input
                                     id="client-bill-no"
                                     label={
-                                        <span className="inline-flex items-center gap-1">
-                                            Bill Number <RequiredMark />
-                                        </span>
-                                    }
+                                         <span className="inline-flex items-center gap-1.5">
+                                             Bill Number {isEdit ? <RequiredMark /> : <OptionalBadge />}
+                                         </span>
+                                     }
                                     value={values.billNo}
                                     onChange={e => update("billNo", e.target.value)}
                                     error={errors.billNo}
-                                    placeholder="CB/EVENT-1/10-2026"
+                                    placeholder={
+                                                isEdit? "Enter bill number": "Leave blank to generate automatically"}
                                 />
                                 <Input
                                     id="client-bill-date"

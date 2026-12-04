@@ -364,6 +364,8 @@ export function calculateVendorBillTotals(input: VendorBillInput): VendorBillTot
 export interface BillableLine {
     item?: string | null;
     description?: string | null;
+    itemType?: "SAC" | "HSN";
+    sacHsnCode?: string;
     category?: string | null;
     subCategory?: string | null;
     unit?: string | null;
@@ -373,6 +375,8 @@ export interface BillableLine {
     days?: number | null;
     /** Amount resolved by the backend when the line was created. */
     finalAmt?: number | null;
+        /** Whether reverse charge applies to this line item. */
+    reverseChargeApplicable?: boolean | null;
 }
 
 /**

@@ -11,12 +11,15 @@ import type { BillableLine } from "@/lib/utils/billing";
  * name of the constant (`UNPAID`, `PARTIALLY_PAID`, ...).
  */
 export type BillStatus =
-    | "DRAFT"
+    | "PENDING"
     | "UNPAID"
     | "PARTIALLY_PAID"
     | "PAID"
     | "OVERDUE"
-    | "CANCELLED";
+    | "DRAFT"
+    | "CANCELLED"
+    | "REJECTED"
+    | "CREDIT_NOTE_ISSUED";
 
 /* ------------------------------------------------------------------ */
 /*  Client bill                                                        */
@@ -47,6 +50,12 @@ export interface ClientBill {
     clientPONumber?: string | null;
     /** Bill number, e.g. `CB/<eventID>/<MM-YYYY>`. */
     billNo?: string | null;
+    /** Company bank details stored with this bill. */
+    bankName?: string | null;
+    accountNumber?: string | null;
+    ifscCode?: string | null;
+    branch?: string | null;
+
     billDate?: string | null;
     /** Lifecycle status of the bill, maintained by the backend. */
     status?: BillStatus | null;
@@ -54,6 +63,23 @@ export interface ClientBill {
     billAmt?: number | null;
     /** GST amount. */
     gst?: number | null;
+   /** Client state name used for GST calculation. */
+state?: string | null;
+
+/** State code used for GST calculation. */
+stateCode?: string | null;
+
+/** Whether the client is registered as an SEZ unit. */
+isSez?: boolean | null;
+
+/** Integrated GST amount. */
+isgst?: number | null;
+
+/** Combined CGST and SGST amount. */
+scgst?: number | null;
+
+/** Customer category, such as SEZ or Normal. */
+customerType?: string | null;
     /** Gross bill value including GST. */
     totalAmt?: number | null;
     /** TDS deducted by the client. */
@@ -61,6 +87,13 @@ export interface ClientBill {
     /** Amount already received from the client. */
     advanceAmtReceived?: number | null;
     advanceReceivedDate?: string | null;
+
+    /** Total bill amount received from the client. */
+    billRecivedFromClient?: number | null;
+
+    /** TDS amount paid by the client. */
+    tdsPaidByClient?: number | null;
+    
     /** Purchase order amount the bill was raised against. */
     poAmt?: number | null;
     /** TDS payable on the vendor side. */
@@ -68,6 +101,10 @@ export interface ClientBill {
     reverseCredit?: number | null;
     profit?: number | null;
     netHand?: number | null;
+    items?: BillableLine[] | null;
+    discount?: number;
+    balance?: number;
+    advance?: number;
 }
 
 /* ------------------------------------------------------------------ */
