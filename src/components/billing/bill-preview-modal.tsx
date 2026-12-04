@@ -153,8 +153,8 @@ export function BillPreviewModal({
                                         {invoice?.invoiceDate || model.billDate || ""}
                                     </div>
 
-                                    <div className={cellClass}>Date of Supply</div>
-                                    <div className={cellClass}>{invoice?.dateOfSupply || ""}</div>
+                                  <div className={cellClass}>Date of Supply</div>
+                                  <div className={cellClass}>{invoice?.dateOfSupply || "—"}</div>
 
                                     <div className={cellClass}>Reverse Charge</div>
                                     <div className={cellClass}>
@@ -166,7 +166,7 @@ export function BillPreviewModal({
                             <div>
                                 <div className="grid grid-cols-[130px_1fr]">
                                     <div className={cellClass}>Place of Supply</div>
-                                    <div className={cellClass}>{invoice?.placeOfSupply || ""}</div>
+                                    <div className={cellClass}>{invoice?.placeOfSupply || "—"}</div>
 
                                     <div className={cellClass}>State</div>
                                     <div className={cellClass}>{invoice?.state || ""}</div>
@@ -226,7 +226,7 @@ export function BillPreviewModal({
                                             "Amount",
                                             "Discount",
                                             "Taxable Value",
-                                            "GST",
+                                            
                                             "Total",
                                         ].map(heading => (
                                             <th
@@ -241,46 +241,8 @@ export function BillPreviewModal({
 
                                 <tbody>
                                     {items.length > 0 ? (
-                                        items.map((item, index) => {
-                                            const igstRate = Number(item.igstRate ?? 0);
-                                            const igstAmount = Number(item.igstAmount ?? 0);
-
-                                            const cgstRate = Number(item.cgstRate ?? 0);
-                                            const cgstAmount = Number(item.cgstAmount ?? 0);
-
-                                            const sgstRate = Number(item.sgstRate ?? 0);
-                                            const sgstAmount = Number(item.sgstAmount ?? 0);
-
-                                            // Show IGST OR CGST and SGST, depending on the tax calculation.
-                                            const hasIGST = igstRate > 0 || igstAmount > 0;
-
-                                            const gstLines = hasIGST
-                                                ? [
-                                                      {
-                                                          label: `IGST ${igstRate}%`,
-                                                          amount: igstAmount,
-                                                      },
-                                                  ]
-                                                : [
-                                                      ...(cgstRate > 0 || cgstAmount > 0
-                                                          ? [
-                                                                {
-                                                                    label: `CGST ${cgstRate}%`,
-                                                                    amount: cgstAmount,
-                                                                },
-                                                            ]
-                                                          : []),
-                                                      ...(sgstRate > 0 || sgstAmount > 0
-                                                          ? [
-                                                                {
-                                                                    label: `SGST ${sgstRate}%`,
-                                                                    amount: sgstAmount,
-                                                                },
-                                                            ]
-                                                          : []),
-                                                  ];
-
-                                            const cellClass =
+                                        items.map((item, index) => {                                            
+                                              const cellClass =
                                                 "border border-black px-1 py-1 text-[8px] leading-tight align-top";
 
                                             return (
@@ -362,27 +324,7 @@ export function BillPreviewModal({
                                                         )}
                                                     </td>
 
-                                                    {/* GST */}
-                                                    <td className={`${cellClass} text-center`}>
-                                                        {gstLines.length > 0 ? (
-                                                            <div className="space-y-1">
-                                                                {gstLines.map((gst, gstIndex) => (
-                                                                    <div key={gstIndex}>
-                                                                        <div className="font-semibold whitespace-nowrap">
-                                                                            {gst.label}
-                                                                        </div>
-                                                                        <div className="whitespace-nowrap">
-                                                                            {formatInvoiceCellAmount(
-                                                                                gst.amount,
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        ) : (
-                                                            "—"
-                                                        )}
-                                                    </td>
+                                                  
 
                                                     {/* Total */}
                                                     <td
@@ -398,7 +340,7 @@ export function BillPreviewModal({
                                     ) : (
                                         <tr>
                                             <td
-                                                colSpan={11}
+                                                colSpan={10}
                                                 className="border border-black px-2 py-3 text-center text-[9px]"
                                             >
                                                 No bill items available

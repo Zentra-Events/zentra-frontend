@@ -19,6 +19,8 @@ import { billSummaryRow, toFilenameFragment } from "@/lib/billing-export/bill-do
 import { ClientBillForm as ClientBillFormComponent } from "./client-bill-form";
 import type { BillDocumentConfig } from "@/lib/billing-export/bill-document";
 import { formatShortDate, toDatePart, toLocalDateTime } from "@/lib/utils/date";
+import { InlineUnitSelect } from "@/components/ui";
+import { QUANTITY_UNITS } from "@/lib/utils/artifact-utils";
 import { BILL_STATUSES, BILL_STATUS_LABELS, normalizeBillStatus } from "@/lib/utils/bill-status";
 import {
     calculateClientBillTotals,
@@ -36,6 +38,7 @@ import type { Client } from "@/types/client";
 import type { EstimateDto } from "@/types/estimate";
 import type { EventResponse } from "@/types/event";
 
+const CLIENT_BILL_UNIT_OPTIONS = [...QUANTITY_UNITS, "Lump Sum"] as const;
 interface ClientBillsPanelProps {
     event: EventResponse;
     client: Client | null;
@@ -207,21 +210,48 @@ export function ClientBillsPanel({
         setEditingBillItemDraft({ ...billItems[index] });
     };
 
-    const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) => {
-        setEditingBillItemDraft(previous => {
-            if (!previous) return previous;
+const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) => {
+    if (!editingBillItemDraft) return;
 
-            const updated = {
-                ...previous,
-                [field]: value,
-            };
-
-            return {
-                ...updated,
-                amount: Number(updated.quantity) * Number(updated.days ?? 1) * Number(updated.rate),
-            };
-        });
+    const updated = {
+        ...editingBillItemDraft,
+        [field]: value,
     };
+
+    const quantity =
+        updated.unit?.trim() === "Lump Sum"
+            ? 1
+            : Number(updated.quantity);
+
+    const updatedItem = {
+        ...updated,
+        quantity,
+        amount: quantity * Number(updated.days ?? 1) * Number(updated.rate),
+    };
+
+    setEditingBillItemDraft(updatedItem);
+
+    const currentItems = billItems.map((item, index) =>
+        index === editingBillItemIndex ? updatedItem : item,
+    );
+
+    const itemTotal = currentItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
+
+    setBillBreakUpValues(previous => {
+        const next = {
+            ...previous,
+            itemTotal,
+        };
+
+        return recalculateCreateBill(
+            next,
+            Math.max(0, itemTotal - next.discount),
+        );
+    });
+};
 
     const handleUpdateItemCode = (
         index: number,
@@ -782,11 +812,11 @@ export function ClientBillsPanel({
             invoiceDetails: {
                 invoiceNumber: billNo,
                 invoiceDate: formatShortDate(billDate) || billDate,
-                dateOfSupply: "",
+                dateOfSupply: formatShortDate(event.eventStartDate) || "—",
                 reverseCharge: Object.values(billableEstimates[0]?.items ?? {})
                     .flat()
                     .some(item => item.reverseChargeApplicable === true),
-                placeOfSupply: "",
+                placeOfSupply: event.location || event.venue || "—",
                 state: editedClientDetails.state ?? "",
                 stateCode: editedClientDetails.stateCode ?? "",
                 sez: editedClientDetails.isSez ? "Yes" : "No",
@@ -831,15 +861,15 @@ export function ClientBillsPanel({
                 billSummaryRow("Taxable Amount", billBreakUpValues.taxableAmount, "subtotal"),
 
                 ...(billBreakUpValues.igstAmount > 0
-                    ? [billSummaryRow("Add: IGST", billBreakUpValues.igstAmount, "tax")]
+                    ? [billSummaryRow(`Add: IGST (${Number(billBreakUpValues.igstPercent.toFixed(2))}%)`, billBreakUpValues.igstAmount, "tax")]
                     : []),
 
                 ...(billBreakUpValues.cgstAmount > 0
-                    ? [billSummaryRow("Add: CGST", billBreakUpValues.cgstAmount, "tax")]
+                    ? [billSummaryRow(`Add: CGST (${Number(billBreakUpValues.cgstPercent.toFixed(2))}%)`, billBreakUpValues.cgstAmount, "tax")]
                     : []),
 
                 ...(billBreakUpValues.sgstAmount > 0
-                    ? [billSummaryRow("Add: SGST", billBreakUpValues.sgstAmount, "tax")]
+                    ? [billSummaryRow(`Add: SGST (${Number(billBreakUpValues.sgstPercent.toFixed(2))}%)`, billBreakUpValues.sgstAmount, "tax")]
                     : []),
 
                 billSummaryRow("Total Tax Amount", billBreakUpValues.gstAmount, "tax"),
@@ -1191,6 +1221,7 @@ export function ClientBillsPanel({
     const handleBillBreakUpChange = (field: keyof typeof billBreakUpValues, value: string) => {
         const amount = Number(value) || 0;
 
+
         // CREATE BILL calculation
         if (!existingBill) {
             setBillBreakUpValues(previous => {
@@ -1536,7 +1567,7 @@ export function ClientBillsPanel({
             ? [
                   {
                       label: "CGST (%)",
-                      value: billBreakUpValues.cgstPercent,
+                      value:Number(billBreakUpValues.cgstPercent.toFixed(2)),
                       key: "cgstPercent" as const,
                   },
                   {
@@ -1547,7 +1578,7 @@ export function ClientBillsPanel({
                   },
                   {
                       label: "SGST (%)",
-                      value: billBreakUpValues.sgstPercent,
+                      value:Number(billBreakUpValues.sgstPercent.toFixed(2)),
                       key: "sgstPercent" as const,
                   },
                   {
@@ -1559,7 +1590,7 @@ export function ClientBillsPanel({
             : [
                   {
                       label: "IGST (%)",
-                      value: billBreakUpValues.igstPercent,
+                      value:Number(billBreakUpValues.igstPercent.toFixed(2)),
                       key: "igstPercent" as const,
                   },
                   {
@@ -2152,25 +2183,27 @@ export function ClientBillsPanel({
                                                             </button>
                                                         </div>
                                                     </td>
-                                                    <td className="px-3 py-3 text-right">
-                                                        {isEditing ? (
-                                                            <input
-                                                                type="number"
-                                                                min="0"
-                                                                className="w-16 rounded border border-border bg-background px-2 py-1 text-right"
-                                                                value={currentItem.quantity}
-                                                                onFocus={e => e.target.select()}
-                                                                onChange={e =>
-                                                                    handleUpdateBillItem(
-                                                                        "quantity",
-                                                                        Number(e.target.value),
-                                                                    )
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            item.quantity
-                                                        )}
-                                                    </td>
+                                                   <td className="px-3 py-3 text-right">
+    {currentItem.unit?.trim() === "Lump Sum" ? (
+        <span className="text-gray-400">—</span>
+    ) : isEditing ? (
+        <input
+            type="number"
+            min="0"
+            className="w-16 rounded border border-border bg-background px-2 py-1 text-right"
+            value={currentItem.quantity}
+            onFocus={e => e.target.select()}
+            onChange={e =>
+                handleUpdateBillItem(
+                    "quantity",
+                    Number(e.target.value),
+                )
+            }
+        />
+    ) : (
+        item.quantity
+    )}
+</td>
 
                                                     <td className="px-3 py-3 text-right">
                                                         {isEditing ? (
@@ -2194,19 +2227,16 @@ export function ClientBillsPanel({
 
                                                     <td className="px-3 py-3">
                                                         {isEditing ? (
-                                                            <input
-                                                                className="w-16 rounded border border-border bg-background px-2 py-1"
-                                                                value={currentItem.unit ?? "nos"}
-                                                                onChange={e =>
-                                                                    handleUpdateBillItem(
-                                                                        "unit",
-                                                                        e.target.value,
-                                                                    )
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            item.unit || "nos"
-                                                        )}
+    <InlineUnitSelect
+        value={currentItem.unit || CLIENT_BILL_UNIT_OPTIONS[0]}
+        onSave={value =>
+            handleUpdateBillItem("unit", value)
+        }
+        options={CLIENT_BILL_UNIT_OPTIONS}
+    />
+) : (
+    item.unit || "nos"
+)}
                                                     </td>
 
                                                     <td className="px-3 py-3 text-right">
