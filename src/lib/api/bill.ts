@@ -247,6 +247,31 @@ export async function deleteVendorBill(id: string): Promise<Response> {
     return apiRequest(API_ENDPOINTS.bills.vendor.detail(id), { method: "DELETE" });
 }
 
+/** Upload or replace the vendor bill document (invoice file). */
+export async function uploadVendorBillDocument(
+    id: string,
+    file: File,
+): Promise<Response> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest(API_ENDPOINTS.bills.vendor.document(id), {
+        method: "POST",
+        body: formData,
+    });
+}
+
+/** Fetch the vendor bill document as raw bytes from the backend. */
+export async function fetchVendorBillDocument(id: string): Promise<Response> {
+    return apiRequest(API_ENDPOINTS.bills.vendor.document(id), {
+        method: "GET",
+    });
+}
+
+/** Remove the vendor bill document without changing the bill details. */
+export async function deleteVendorBillDocument(id: string): Promise<Response> {
+    return apiRequest(API_ENDPOINTS.bills.vendor.document(id), { method: "DELETE" });
+}
+
 /**
  * Updates the status of a vendor bill.
  *

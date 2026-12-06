@@ -145,6 +145,12 @@ export interface VendorBill {
     items?: BillableLine[] | null;
     billCreateDate?: string | null;
     eventDate?: string | null;
+    /** Uploaded vendor bill document (invoice) file reference returned by the backend. */
+    billDocument?: string | null;
+    /** Original file name of the uploaded vendor bill document. */
+    billDocumentFileName?: string | null;
+    /** MIME type of the uploaded vendor bill document (e.g. application/pdf, image/jpeg). */
+    billDocumentContentType?: string | null;
 }
 
 /* ------------------------------------------------------------------ */

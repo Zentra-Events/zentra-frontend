@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Image from "next/image";
-import { FileSpreadsheet, FileText } from "lucide-react";
+import { FileSpreadsheet, FileText, Mail } from "lucide-react";
 import type { ChecklistItem } from "@/components/checklist-modal/types";
 import { Button, Modal, ModalBody, ModalFooter } from "./ui";
 import {
@@ -35,6 +35,10 @@ interface ChecklistExportPreviewModalProps {
     inventoryList: { id?: string | number; itemName?: string }[];
     exportContext?: ChecklistExportContext;
     onClose: () => void;
+    /** When true (vendor flow), the column shows only vendors and is labeled "Vendor". */
+    vendorOnly?: boolean;
+    /** Optional email action handler. When provided, an "Email" button appears in the footer. */
+    onEmail?: () => void;
 }
 
 const CATEGORY_COL_SPAN = CHECKLIST_EXPORT_COLUMNS.length;
@@ -50,7 +54,7 @@ function renderDateTime(value: string) {
     );
 }
 
-function ChecklistPreviewTable({ rows }: { rows: ChecklistExportRow[] }) {
+function ChecklistPreviewTable({ rows, vendorOnly }: { rows: ChecklistExportRow[]; vendorOnly: boolean }) {
     const tableRows = rows.filter(
         r =>
             r.type === "category" ||
@@ -66,28 +70,30 @@ function ChecklistPreviewTable({ rows }: { rows: ChecklistExportRow[] }) {
             <table className="w-full min-w-[1000px] table-fixed border-collapse text-xs border border-black">
                 <thead>
                     <tr className={previewStyles.headerBg}>
-                        {CHECKLIST_EXPORT_COLUMNS.map(header => (
-                            <th
-                                key={header}
-                                className={`border border-black px-1.5 py-2 text-center font-bold ${
-                                    {
+                        {CHECKLIST_EXPORT_COLUMNS.map(header => {
+                            const isVendorColumn = header === "Vendor/Inventory";
+                            return (
+                                <th
+                                    key={header}
+                                    className={`border border-black px-1.5 py-2 text-center font-bold whitespace-normal box-border ${{
                                         No: "w-[4%]",
-                                        "Item Name": "w-[12%]",
-                                        Description: "w-[16%]",
+                                        "Item Name": "w-[11%]",
+                                        Description: "w-[10%]",
+                                        Unit: "w-[7%]",
                                         Qty: "w-[5%]",
                                         Days: "w-[5%]",
-                                        "Vendor/Inventory": "w-[11%]",
+                                        "Vendor/Inventory": "w-[12%]",
                                         "Pickup/Start": "w-[9%]",
                                         "Drop/End": "w-[9%]",
-                                        "Assigned To": "w-[12%]",
+                                        "Assigned To": "w-[11%]",
                                         Status: "w-[8%]",
                                         Deadline: "w-[9%]",
-                                    }[header]
-                                }`}
-                            >
-                                {header}
-                            </th>
-                        ))}
+                                    }[header]}`}
+                                >
+                                    {isVendorColumn && vendorOnly ? "Vendor" : header}
+                                </th>
+                            );
+                        })}
                     </tr>
                 </thead>
                 <tbody>
@@ -137,7 +143,12 @@ function ChecklistPreviewTable({ rows }: { rows: ChecklistExportRow[] }) {
                                             {getChecklistItemDetails(item)}
                                         </td>
                                         <td className="border border-black px-1.5 py-2 text-center align-top">
-                                            {item.quantity ?? 0}
+                                            {item.unit || "nos"}
+                                        </td>
+                                        <td className="border border-black px-1.5 py-2 text-center align-top">
+                                            {item.unit?.trim().toLowerCase() === "lump sum"
+                                                ? ""
+                                                : (item.quantity ?? 0)}
                                         </td>
                                         <td className="border border-black px-1.5 py-2 text-center align-top">
                                             {item.days ?? "-"}
@@ -218,7 +229,7 @@ function ChecklistHeaderSection({ rows }: { rows: ChecklistExportRow[] }) {
     );
 }
 
-function ChecklistPreviewContent({ rows }: { rows: ChecklistExportRow[] }) {
+function ChecklistPreviewContent({ rows, vendorOnly }: { rows: ChecklistExportRow[]; vendorOnly: boolean }) {
     const tableRows = useMemo(
         () =>
             rows.filter(
@@ -234,7 +245,7 @@ function ChecklistPreviewContent({ rows }: { rows: ChecklistExportRow[] }) {
     return (
         <div className="space-y-3 font-sans text-sm text-gray-900">
             <ChecklistHeaderSection rows={rows} />
-            <ChecklistPreviewTable rows={tableRows} />
+            <ChecklistPreviewTable rows={tableRows} vendorOnly={vendorOnly} />
         </div>
     );
 }
@@ -245,12 +256,21 @@ export function ChecklistExportPreviewModal({
     inventoryList,
     exportContext = {},
     onClose,
+    onEmail,
+    vendorOnly = false,
 }: ChecklistExportPreviewModalProps) {
     const [downloading, setDownloading] = useState<"pdf" | "excel" | null>(null);
 
     const model = useMemo(
-        () => buildChecklistDocumentModel(checklistData, exportContext, vendorList, inventoryList),
-        [checklistData, exportContext, vendorList, inventoryList],
+        () =>
+            buildChecklistDocumentModel(
+                checklistData,
+                exportContext,
+                vendorList,
+                inventoryList,
+                vendorOnly,
+            ),
+        [checklistData, exportContext, vendorList, inventoryList, vendorOnly],
     );
 
     const handleDownloadPdf = async () => {
@@ -294,13 +314,14 @@ export function ChecklistExportPreviewModal({
                     id="checklist-export-preview"
                     className="overflow-x-auto rounded border border-gray-200 p-4 bg-white"
                 >
-                    <ChecklistPreviewContent rows={model.rows} />
+                    <ChecklistPreviewContent rows={model.rows} vendorOnly={vendorOnly} />
                 </div>
             </ModalBody>
             <ModalFooter>
                 <Button variant="outline" onClick={onClose}>
                     Close
                 </Button>
+
                 <Button
                     onClick={handleDownloadPdf}
                     disabled={downloading !== null}
@@ -317,6 +338,11 @@ export function ChecklistExportPreviewModal({
                 >
                     {downloading === "excel" ? "Downloading…" : "Download Excel"}
                 </Button>
+                {onEmail && (
+                    <Button onClick={onEmail} icon={<Mail size={16} />}>
+                        Email
+                    </Button>
+                )}
             </ModalFooter>
         </Modal>
     );

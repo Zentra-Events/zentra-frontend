@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { FileText, Eye } from "lucide-react";
+import { FileText, Eye, Send } from "lucide-react";
 import type { EstimateDto } from "@/types/estimate";
 import { Button, Modal, ModalBody, ModalFooter, Input, Textarea, EmailTagInput } from "./ui";
 import { generateEstimatePdfBlob } from "@/lib/estimate-export/estimate-pdf";
@@ -9,15 +9,36 @@ import { buildEstimateDocumentModel } from "@/lib/estimate-export/estimate-docum
 import { apiRequest } from "@/lib/api/api-client";
 import { API_ENDPOINTS } from "@/lib/api/endpoint";
 import { toast } from "sonner";
-import { EstimatePreviewModal } from "./estimate-preview-modal";
+import { EstimatePreviewModal, DEFAULT_TERMS } from "./estimate-preview-modal";
+import { ChecklistExportPreviewModal } from "./checklist-export-preview-modal";
+import type { ChecklistItem } from "@/components/checklist-modal/types";
+import type { ChecklistExportContext } from "@/lib/checklist-export/checklist-document";
 
 interface EstimateEmailPreviewModalProps {
-    estimate: EstimateDto;
+    estimate?: EstimateDto;
     eventName?: string;
     clientEmail?: string;
     open: boolean;
     onClose: () => void;
     onSuccess: () => void;
+    /** Override modal heading. Defaults to "Send Estimate to Client". */
+    title?: string;
+    /** Override default email subject. */
+    defaultSubject?: string;
+    /** Override default email body. */
+    defaultBody?: string;
+    /** Optional custom PDF generator (used when no estimate is provided, e.g. vendor checklist). */
+    generatePdf?: () => Promise<Blob>;
+    /** Filename base for the generated PDF attachment. */
+    pdfFilename?: string;
+    /** Optional checklist data for vendor flow attachment preview. */
+    previewChecklistData?: ChecklistItem[];
+    /** Optional vendor list for vendor flow attachment preview. */
+    previewVendorList?: { id?: string | number; name?: string }[];
+    /** Optional inventory list for vendor flow attachment preview. */
+    previewInventoryList?: { id?: string | number; itemName?: string }[];
+    /** Optional export context for vendor flow attachment preview. */
+    previewExportContext?: ChecklistExportContext;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,14 +88,33 @@ export function EstimateEmailPreviewModal({
     open,
     onClose,
     onSuccess,
+    title,
+    defaultSubject,
+    defaultBody,
+    generatePdf,
+    pdfFilename,
+    previewChecklistData,
+    previewVendorList,
+    previewInventoryList,
+    previewExportContext,
 }: EstimateEmailPreviewModalProps) {
-    const model = buildEstimateDocumentModel(estimate, eventName);
+    const isVendorFlow = !estimate && Boolean(generatePdf);
+    const modelFilenameBase =
+        pdfFilename ||
+        (estimate ? buildEstimateDocumentModel(estimate, eventName).filenameBase : "");
     const [to, setTo] = useState(clientEmail);
     const [cc, setCc] = useState("");
-    const [subject, setSubject] = useState(`Estimate: ${model.filenameBase.replace(/_/g, " ")}`);
-    const [body, setBody] = useState(
-        `Dear Client,\n\nPlease find attached the estimate for your event.\n\nEstimate Number: ${model.filenameBase}\n\nIf you have any questions or require further clarification, please feel free to reach out.\n\nBest regards,\nZentra Team`,
+    const [subject, setSubject] = useState(
+        defaultSubject ||
+            (estimate ? `Estimate: ${modelFilenameBase.replace(/_/g, " ")}` : "Checklist"),
     );
+    const [body, setBody] = useState(
+        defaultBody ||
+            (estimate
+                ? `Dear Client,\n\nPlease find attached the estimate for your event.\n\nEstimate Number: ${modelFilenameBase}\n\nIf you have any questions or require further clarification, please feel free to reach out.\n\nBest regards,\nZentra Team`
+                : `Dear Vendor,\n\nPlease find attached your vendor-specific checklist.\n\nIf you have any questions or require further clarification, please feel free to reach out.\n\nBest regards,\nZentra Team`),
+    );
+    const [terms] = useState(DEFAULT_TERMS);
     const [sending, setSending] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
 
@@ -143,17 +183,23 @@ export function EstimateEmailPreviewModal({
         try {
             let pdfBlob: Blob;
             try {
-                pdfBlob = await generateEstimatePdfBlob(estimate, eventName);
+                if (generatePdf) {
+                    pdfBlob = await generatePdf();
+                } else if (estimate) {
+                    pdfBlob = await generateEstimatePdfBlob(estimate, eventName, terms);
+                } else {
+                    throw new Error("No PDF generator configured");
+                }
             } catch (pdfError) {
-                console.error("Failed to generate estimate PDF:", pdfError);
-                throw new Error("Failed to generate the estimate PDF. Please try again.");
+                console.error("Failed to generate PDF:", pdfError);
+                throw new Error("Failed to generate the PDF. Please try again.");
             }
 
             if (!pdfBlob || pdfBlob.size === 0) {
-                throw new Error("Generated estimate PDF is empty");
+                throw new Error("Generated PDF is empty");
             }
 
-            const pdfFile = new File([pdfBlob], `${model.filenameBase}.pdf`, {
+            const pdfFile = new File([pdfBlob], `${modelFilenameBase}.pdf`, {
                 type: pdfBlob.type || "application/pdf",
             });
 
@@ -179,11 +225,15 @@ export function EstimateEmailPreviewModal({
                 throw new Error(formatSendEmailError(errorText, res.status));
             }
 
-            toast.success("Estimate sent to client successfully");
+            toast.success(
+                isVendorFlow
+                    ? "Vendor checklist sent successfully"
+                    : "Estimate sent to client successfully",
+            );
             onSuccess();
             onClose();
         } catch (error) {
-            console.error("Failed to send estimate email:", error);
+            console.error("Failed to send email:", error);
             const message = error instanceof Error ? error.message : "Failed to send email";
             toast.error(message);
         } finally {
@@ -192,15 +242,18 @@ export function EstimateEmailPreviewModal({
     }, [
         estimate,
         eventName,
+        terms,
+        generatePdf,
+        modelFilenameBase,
         to,
         cc,
         subject,
         body,
-        model.filenameBase,
         validate,
         sending,
         onSuccess,
         onClose,
+        isVendorFlow,
     ]);
 
     const handleMarkUnderReview = useCallback(async () => {
@@ -220,10 +273,20 @@ export function EstimateEmailPreviewModal({
 
     return (
         <>
-            {showPreview && (
+            {showPreview && estimate && (
                 <EstimatePreviewModal
                     estimate={estimate}
                     eventName={eventName}
+                    onClose={() => setShowPreview(false)}
+                />
+            )}
+            {showPreview && isVendorFlow && (
+                <ChecklistExportPreviewModal
+                    checklistData={previewChecklistData ?? []}
+                    vendorList={previewVendorList ?? []}
+                    inventoryList={previewInventoryList ?? []}
+                    exportContext={previewExportContext ?? {}}
+                    vendorOnly={isVendorFlow}
                     onClose={() => setShowPreview(false)}
                 />
             )}
@@ -231,8 +294,10 @@ export function EstimateEmailPreviewModal({
                 open={open}
                 onClose={handleCancel}
                 size="xl"
-                title="Send Estimate to Client"
-                description={`${model.filenameBase.replace(/_/g, " ")}`}
+                title={title || "Send Estimate to Client"}
+                description={
+                    isVendorFlow ? "Vendor Checklist" : `${modelFilenameBase.replace(/_/g, " ")}`
+                }
                 showCloseIcon
                 closeOnBackdrop={!sending}
             >
@@ -272,7 +337,7 @@ export function EstimateEmailPreviewModal({
                                     Subject <span className="text-error">*</span>
                                 </span>
                             }
-                            placeholder="Estimate subject"
+                            placeholder="Email subject"
                             value={subject}
                             onChange={e => {
                                 setSubject(e.target.value);
@@ -310,7 +375,7 @@ export function EstimateEmailPreviewModal({
                                 disabled={sending}
                             >
                                 <FileText size={16} className="text-primary" />
-                                <span>{model.filenameBase}.pdf</span>
+                                <span>{modelFilenameBase}.pdf</span>
                                 <Eye size={14} className="ml-1 text-muted-foreground" />
                             </button>
                             <span className="text-xs text-muted-foreground">
@@ -329,14 +394,21 @@ export function EstimateEmailPreviewModal({
                     <Button variant="outline" onClick={handleCancel} disabled={sending}>
                         Cancel
                     </Button>
-                    <Button variant="outline" onClick={handleMarkUnderReview} disabled={sending}>
-                        Mark Under Review
-                    </Button>
+                    {!isVendorFlow && (
+                        <Button
+                            variant="outline"
+                            onClick={handleMarkUnderReview}
+                            disabled={sending}
+                        >
+                            Mark Under Review
+                        </Button>
+                    )}
                     <Button
                         variant="primary"
                         onClick={handleSend}
                         isLoading={sending}
                         disabled={sending}
+                        icon={<Send size={16} />}
                     >
                         {sending ? "Sending..." : "Send"}
                     </Button>

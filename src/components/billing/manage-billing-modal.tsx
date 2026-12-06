@@ -1,23 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Receipt, RefreshCw, Truck } from "lucide-react";
+import { AlertCircle, Receipt, RefreshCw } from "lucide-react";
 
 import { Modal, ModalBody, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
-import { Tabs } from "@/components/ui/tabs";
 import { ClientBillsPanel } from "./client-bills-panel";
-import { VendorBillsPanel } from "./vendor-bills-panel";
 import { BillingExpenseModal } from "@/components/billing-expense-modal";
 import { useBilling } from "@/hooks/useBilling";
 import { useAuth } from "@/context/auth";
 import { hasPermission } from "@/lib/utils/permissions";
 import type { EventResponse } from "@/types/event";
 
-type BillingTab = "client" | "vendor";
-
-interface ManageBillingModalProps {
+interface ClientBillingModalProps {
     open: boolean;
     onClose: () => void;
     /** The event the bills belong to. */
@@ -27,22 +23,20 @@ interface ManageBillingModalProps {
 }
 
 /**
- * Manage billing for an event.
+ * Client billing for an event.
  *
- * The modal hosts the two billing sides of the event:
- *  - Client Bills: the bill raised against the client, based on the
- *    approved estimate versions of the event.
- *  - Vendor Bills: the bills raised against the vendors of the event's
- *    purchase orders.
+ * Hosts the client bill side of the event: the bill raised against the client,
+ * based on the approved estimate versions of the event.
+ *
+ * Vendor billing (VendorBillsPanel) is deprecated and no longer exposed here.
  */
-export function ManageBillingModal({
+export function ClientBillingModal({
     open,
     onClose,
     event,
     onSaved,
-}: ManageBillingModalProps) {
+}: ClientBillingModalProps) {
     const { user } = useAuth();
-    const [tab, setTab] = useState<BillingTab>("client");
     const [billingDetailsOpen, setBillingDetailsOpen] = useState(false);
 
     const canViewBills = hasPermission(user, undefined, ["r:bills"]);
@@ -55,8 +49,6 @@ export function ManageBillingModal({
         error,
         estimates,
         clientBills,
-        vendorBills,
-        vendors,
         client,
         generating,
         deleting,
@@ -64,13 +56,9 @@ export function ManageBillingModal({
         updatingStatus,
         refetch,
         generateClientBill,
-        generateVendorBill,
         updateClientBill,
-        updateVendorBill,
         deleteClientBill,
-        deleteVendorBill,
         updateClientBillStatus,
-        updateVendorBillStatus,
     } = useBilling({
         eventID,
         enquiryId: event?.enquiryId ?? null,
@@ -79,11 +67,10 @@ export function ManageBillingModal({
         onSaved,
     });
 
-    // Reset the active tab every time the modal is opened so it never shows
-    // the previous session's selection.
+    // Reset billing details state every time the modal is opened so it never
+    // shows the previous session's selection.
     useEffect(() => {
         if (open) {
-            setTab("client");
             setBillingDetailsOpen(false);
         }
     }, [open]);
@@ -104,7 +91,7 @@ export function ManageBillingModal({
                 open={open}
                 onClose={onClose}
                 size="xxl"
-                title="Manage Billing"
+                title="Client Billing"
                 description={`${event.title ?? "Event"} · ${
                     event.eventID ?? event.id ?? ""
                 }`}
@@ -117,25 +104,6 @@ export function ManageBillingModal({
                 }
             >
                 <ModalBody className="space-y-5">
-                    <Tabs
-                        value={tab}
-                        onChange={key => setTab(key as BillingTab)}
-                        items={[
-                            {
-                                key: "client",
-                                label: "Client Bills",
-                                icon: <Receipt size={14} />,
-                                count: clientBills.length,
-                            },
-                            {
-                                key: "vendor",
-                                label: "Vendor Bills",
-                                icon: <Truck size={14} />,
-                                count: vendorBills.length,
-                            },
-                        ]}
-                    />
-
                     {!canViewBills ? (
                         <div className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4 text-xs text-muted-foreground">
                             <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -159,7 +127,7 @@ export function ManageBillingModal({
                                 Retry
                             </Button>
                         </div>
-                    ) : tab === "client" ? (
+                    ) : (
                         <ClientBillsPanel
                             event={event}
                             client={client}
@@ -175,22 +143,6 @@ export function ManageBillingModal({
                             onDelete={deleteClientBill}
                             onStatusChange={updateClientBillStatus}
                             onEditBillingDetails={() => setBillingDetailsOpen(true)}
-                            canGenerate={canManageBills}
-                        />
-                    ) : (
-                        <VendorBillsPanel
-                            event={event}
-                            vendors={vendors}
-                            vendorBills={vendorBills}
-                            loading={loading}
-                            generating={generating}
-                            deleting={deleting}
-                            updating={updating}
-                            updatingStatus={updatingStatus}
-                            onGenerate={generateVendorBill}
-                            onEdit={updateVendorBill}
-                            onDelete={deleteVendorBill}
-                            onStatusChange={updateVendorBillStatus}
                             canGenerate={canManageBills}
                         />
                     )}

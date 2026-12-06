@@ -11,6 +11,7 @@ export const CHECKLIST_EXPORT_COLUMNS = [
     "No",
     "Item Name",
     "Description",
+    "Unit",
     "Qty",
     "Days",
     "Vendor/Inventory",
@@ -62,8 +63,9 @@ export function resolveChecklistVendorDisplay(
     item: ChecklistItem,
     vendorList: VendorRef[],
     inventoryList: InventoryRef[],
+    vendorOnly = false,
 ): string {
-    if (item.inventoryID) {
+    if (!vendorOnly && item.inventoryID) {
         const inv = inventoryList.find(i => String(i.id) === String(item.inventoryID));
         return inv?.itemName ? `📦 ${inv.itemName}` : "Inventory";
     }
@@ -105,6 +107,7 @@ function appendCategoryRows(
     vendorList: VendorRef[],
     inventoryList: InventoryRef[],
     startCategoryIndex: number,
+    vendorOnly = false,
 ): number {
     let categoryIndex = startCategoryIndex;
 
@@ -129,7 +132,7 @@ function appendCategoryRows(
                 type: "item",
                 serial: itemIndex,
                 item,
-                vendorDisplay: resolveChecklistVendorDisplay(item, vendorList, inventoryList),
+                vendorDisplay: resolveChecklistVendorDisplay(item, vendorList, inventoryList, vendorOnly),
             });
         });
 
@@ -145,7 +148,7 @@ function appendCategoryRows(
                     type: "item",
                     serial: itemIndex,
                     item,
-                    vendorDisplay: resolveChecklistVendorDisplay(item, vendorList, inventoryList),
+                    vendorDisplay: resolveChecklistVendorDisplay(item, vendorList, inventoryList, vendorOnly),
                 });
             });
         });
@@ -159,6 +162,7 @@ export function buildChecklistDocumentModel(
     context: ChecklistExportContext = {},
     vendorList: VendorRef[] = [],
     inventoryList: InventoryRef[] = [],
+    vendorOnly = false,
 ): ChecklistDocumentModel {
     const displayTitle = context.eventName?.trim() || "Event";
     const title = `Checklist For ${displayTitle}`;
@@ -181,7 +185,7 @@ export function buildChecklistDocumentModel(
         { type: "table-header" },
     ];
 
-    appendCategoryRows(rows, groups, vendorList, inventoryList, 0);
+    appendCategoryRows(rows, groups, vendorList, inventoryList, 0, vendorOnly);
 
     const safeName = displayTitle.replace(/[^\w-]+/g, "_").slice(0, 40);
 

@@ -465,6 +465,44 @@ export function buildVendorBillGroups(
 }
 
 /**
+ * Determine the set of vendor keys referenced by a flat list of items.
+ *
+ * Mirrors the logic in `create-purchase-order-modal.tsx`:
+ * - Items with a `vendor` field contribute that vendor key.
+ * - Items with an `inventoryID` (but no vendor) contribute `SELF`.
+ * - Items with neither contribute `UNASSIGNED`.
+ */
+export interface VendorKeyItem {
+    vendor?: string | null;
+    inventoryID?: string | number;
+}
+
+export function getItemVendorIds(
+    items: readonly VendorKeyItem[] | null | undefined,
+): Set<string> {
+    const ids = new Set<string>();
+    if (!items) return ids;
+    let hasInventoryItems = false;
+    let hasVendorlessItems = false;
+    for (const item of items) {
+        if (item.vendor) {
+            ids.add(item.vendor);
+        } else if (item.inventoryID) {
+            hasInventoryItems = true;
+        } else {
+            hasVendorlessItems = true;
+        }
+    }
+    if (hasInventoryItems) {
+        ids.add(SELF_VENDOR_KEY);
+    }
+    if (hasVendorlessItems) {
+        ids.add("UNASSIGNED");
+    }
+    return ids;
+}
+
+/**
  * Normalise a vendor identifier to the key used by the backend.
  * Items without a vendor are fulfilled in-house and use `SELF`.
  */

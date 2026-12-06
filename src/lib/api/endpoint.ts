@@ -78,6 +78,9 @@ export const API_ENDPOINTS = {
         vendor: {
             list: "/api/vendor-bills",
             detail: (id: string | number) => `/api/vendor-bills/${id}`,
+            // Upload / view / delete the vendor bill document (invoice file).
+            document: (id: string | number) =>
+                `/api/vendor-bills/document?id=${encodeURIComponent(String(id))}`,
             // Bills of a single event, filtered on the backend by `eventID`.
             event: (eventID: string | number) =>
                 `/api/vendor-bills/event?eventID=${encodeURIComponent(String(eventID))}`,
