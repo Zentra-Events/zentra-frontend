@@ -4,19 +4,24 @@ import React, { useEffect, useState } from "react";
 import { ProjectPlanningModal } from "@/components/project-planning-modal";
 import { EstimateVersionsView } from "@/components/estimate-versions-view";
 import { EventFinanceModal } from "@/components/event-finance-modal";
-import { ManageBillingModal } from "@/components/billing/manage-billing-modal";
+import { ClientBillingModal } from "@/components/billing/manage-billing-modal";
 import { ChecklistModal } from "@/components/checklist-modal";
 import { ChecklistPreviewModal } from "@/components/checklist-preview-modal";
+import { ChecklistExportPreviewModal } from "@/components/checklist-export-preview-modal";
 import { ClientDetailView } from "@/components/client-detail-view";
 import { CreatePurchaseOrderModal } from "@/components/create-purchase-order-modal";
 import { PurchaseOrderPreviewModal } from "@/components/purchase-order-preview-modal";
 import type { EstimateExpensesRow } from "@/components/purchase-order-client-details";
 import { InventoryListModal } from "@/components/inventory-list-modal";
+import { VendorBillsModal } from "@/components/vendor-bills-modal";
+import { EstimateEmailPreviewModal } from "@/components/estimate-email-preview-modal";
+import { generateChecklistPdfBlob } from "@/lib/checklist-export/checklist-pdf";
 import { API_ENDPOINTS } from "@/lib/api/endpoint";
 import { apiRequest } from "@/lib/api/api-client";
 import { EventResponse } from "@/types/event";
 import type { Vendor } from "@/types/vendor";
 import type { Inventory } from "@/types/inventory";
+import type { ChecklistItem } from "@/components/checklist-modal/types";
 import type { EstimateNetTotalResponse } from "@/types/estimate";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_LABELS } from "@/constants/event";
@@ -35,6 +40,7 @@ import {
     ChevronDown,
     ArrowRight,
     FileText,
+    DollarSign,
 } from "lucide-react";
 
 export default function EventDetailsPage({ params }: { params: Promise<{ id: string }> }) {
@@ -50,6 +56,11 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
     const [isInventoryListModalOpen, setIsInventoryListModalOpen] = useState(false);
     const [isAddPurchaseOrderModalOpen, setIsAddPurchaseOrderModalOpen] = useState(false);
     const [isPurchaseOrderPreviewOpen, setIsPurchaseOrderPreviewOpen] = useState(false);
+    const [isVendorBillsModalOpen, setIsVendorBillsModalOpen] = useState(false);
+    const [isVendorExportPreviewOpen, setIsVendorExportPreviewOpen] = useState(false);
+    const [isVendorEmailOpen, setIsVendorEmailOpen] = useState(false);
+    const [selectedVendorKey, setSelectedVendorKey] = useState<string | null>(null);
+    const [selectedVendorName, setSelectedVendorName] = useState<string>("");
     const [expandedSection, setExpandedSection] = useState<string>("client");
     const [vendorList, setVendorList] = useState<Vendor[]>([]);
     const [inventoryList, setInventoryList] = useState<Inventory[]>([]);
@@ -208,6 +219,40 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
         setExpandedSection(prev => (prev === section ? "" : section));
     };
 
+    const handleVendorPreview = (vendorKey: string, vendorName: string) => {
+        setSelectedVendorKey(vendorKey);
+        setSelectedVendorName(vendorName);
+        setIsVendorBillsModalOpen(false);
+        setIsVendorExportPreviewOpen(true);
+    };
+
+    const handleVendorEmail = () => {
+        setIsVendorExportPreviewOpen(false);
+        setIsVendorEmailOpen(true);
+    };
+
+    const handleVendorEmailClose = () => {
+        setIsVendorEmailOpen(false);
+        setSelectedVendorKey(null);
+        setSelectedVendorName("");
+    };
+
+    // Checklist items assigned to the currently selected vendor (mirrors the
+    // Purchase Order vendor attribution rules).
+    const vendorChecklistItems = React.useMemo(() => {
+        if (!selectedVendorKey || !eventData?.items) return [];
+        const items = eventData.items as Array<{
+            vendor?: string | null;
+            inventoryID?: string | number;
+        }>;
+        return items.filter(item => {
+            if (selectedVendorKey === "SELF") return Boolean(item.inventoryID);
+            if (selectedVendorKey === "UNASSIGNED") return !item.vendor && !item.inventoryID;
+            return item.vendor === selectedVendorKey;
+        });
+    }, [selectedVendorKey, eventData?.items]);
+
+
     const getBadgeVariant = (
         status: string,
     ): "default" | "success" | "warning" | "danger" | "info" => {
@@ -262,6 +307,17 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
             onClick: () => setIsInventoryListModalOpen(true),
         },
         {
+            id: "vendorBills",
+            icon: DollarSign,
+            title: "Vendor Bills",
+            description: "Preview and email vendor-specific checklists.",
+            linkLabel: "View Bills",
+            onClick: () => {
+                setIsVendorBillsModalOpen(true);
+                fetchVendorsOnly();
+            },
+        },
+        {
             id: "purchaseOrder",
             icon: FileText,
             title: "Purchase Order",
@@ -283,9 +339,9 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
         {
             id: "billing",
             icon: Receipt,
-            title: "Billing & Tax",
+            title: "Client Billing & Tax",
             description: "Generate and manage client and vendor bills.",
-            linkLabel: "Manage Billing",
+            linkLabel: "Manage Client Bills",
             onClick: () => setIsBillingModalOpen(true),
         },
     ];
@@ -656,7 +712,7 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
                 eventID={eventData?.eventID || id}
             />
 
-            <ManageBillingModal
+            <ClientBillingModal
                 open={isBillingModalOpen}
                 onClose={() => setIsBillingModalOpen(false)}
                 event={eventData}
@@ -742,6 +798,85 @@ export default function EventDetailsPage({ params }: { params: Promise<{ id: str
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
                     checklistData={(eventData as any)?.items || (eventData as any)?.checklist || []}
                     inventoryList={inventoryList}
+                />
+            )}
+
+            {eventData && (
+                <VendorBillsModal
+                    isOpen={isVendorBillsModalOpen}
+                    onClose={() => setIsVendorBillsModalOpen(false)}
+                    eventData={eventData}
+                    vendorList={vendorList}
+                    loadingVendors={loadingVendors}
+                    onPreview={handleVendorPreview}
+                />
+            )}
+
+            {isVendorExportPreviewOpen && eventData && (
+                <ChecklistExportPreviewModal
+                    checklistData={vendorChecklistItems as unknown as ChecklistItem[]}
+                    vendorList={vendorList}
+                    inventoryList={inventoryList}
+                    exportContext={{
+                        eventName: eventData.title,
+                        clientName: eventData.client,
+                        eventStartDate: eventData.eventStartDate,
+                        eventEndDate: eventData.eventEndDate,
+                        venue: eventData.venue,
+                    }}
+                    vendorOnly={true}
+                    onClose={() => {
+                        setIsVendorExportPreviewOpen(false);
+                        setIsVendorBillsModalOpen(true);
+                    }}
+                    onEmail={handleVendorEmail}
+                />
+            )}
+
+            {isVendorEmailOpen && (
+                <EstimateEmailPreviewModal
+                    open={isVendorEmailOpen}
+                    onClose={handleVendorEmailClose}
+                    onSuccess={() => {
+                        setIsVendorEmailOpen(false);
+                        setSelectedVendorKey(null);
+                        setSelectedVendorName("");
+                    }}
+                    title="Send Vendor Checklist"
+                    defaultSubject={`Vendor Checklist: ${selectedVendorName}`}
+                    defaultBody={`Dear Vendor,\n\nPlease find attached your vendor-specific checklist for the event ${eventData?.title}.\n\nBest regards,\nZentra Team`}
+                    generatePdf={async () => {
+                        if (!selectedVendorKey || !eventData) {
+                            throw new Error("No vendor selected");
+                        }
+                        const context = {
+                            eventName: eventData.title,
+                            clientName: eventData.client,
+                            eventStartDate: eventData.eventStartDate,
+                            eventEndDate: eventData.eventEndDate,
+                            venue: eventData.venue,
+                        };
+                        return generateChecklistPdfBlob(
+                            vendorChecklistItems as unknown as ChecklistItem[],
+                            context,
+                            vendorList,
+                            inventoryList,
+                        );
+                    }}
+                    pdfFilename={`VendorChecklist_${selectedVendorName.replace(/[^\w-]+/g, "_").slice(0, 40)}`}
+                    clientEmail=""
+                    previewChecklistData={vendorChecklistItems as unknown as ChecklistItem[]}
+                    previewVendorList={vendorList}
+                    previewInventoryList={inventoryList}
+                    previewExportContext={eventData
+                        ? {
+                              eventName: eventData.title,
+                              clientName: eventData.client,
+                              eventStartDate: eventData.eventStartDate,
+                              eventEndDate: eventData.eventEndDate,
+                              venue: eventData.venue,
+                          }
+                        : undefined}
                 />
             )}
         </div>
