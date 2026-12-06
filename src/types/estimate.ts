@@ -55,6 +55,7 @@ export interface EstimateItem {
     category?: string;
     subCategory?: string;
     unit?: string;
+    reverseChargeApplicable?: boolean;
 }
 
 export interface EstimateDto {

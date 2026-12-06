@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Formik, Form, type FormikHelpers } from "formik";
-
+import { indianStates } from "@/constants/indian-states";
+import { useFormikContext } from "formik";
 import { FormikFieldInput } from "@/components/ui/formik-field-input";
 import { FormikFieldRadio } from "@/components/ui/formik-field-radio";
 import { useRequestApi } from "@/hooks/useRequestApi";
@@ -79,6 +80,61 @@ function StepBadge({ children }: { children: ReactNode }) {
     );
 }
 
+function ClientTaxFields() {
+    const { values, setFieldValue } = useFormikContext<ClientFormData>();
+
+    const selectedState = indianStates.find(state => state.value === values.state);
+
+    const handleStateChange = (stateName: string) => {
+        const selected = indianStates.find(state => state.value === stateName);
+
+        setFieldValue("state", stateName);
+        setFieldValue("stateCode", selected?.code ?? "");
+    };
+
+    return (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+                <label className="mb-1.5 block text-sm font-medium">State</label>
+                <select
+                    value={values.state}
+                    onChange={e => handleStateChange(e.target.value)}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                    <option value="">Select state</option>
+                    {indianStates.map(state => (
+                        <option key={state.value} value={state.value}>
+                            {state.label}
+                        </option>
+                    ))}
+                </select>
+            </div>
+
+            <div>
+                <label className="mb-1.5 block text-sm font-medium">State Code</label>
+                <input
+                    value={selectedState?.code ?? values.stateCode}
+                    readOnly
+                    placeholder="Auto-filled state code"
+                    className="h-10 w-full rounded-md border border-input bg-muted px-3 text-sm"
+                />
+            </div>
+
+            <div>
+                <label className="mb-1.5 block text-sm font-medium">SEZ</label>
+                <select
+                    value={values.isSez ? "true" : "false"}
+                    onChange={e => setFieldValue("isSez", e.target.value === "true")}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                    <option value="false">No</option>
+                    <option value="true">Yes</option>
+                </select>
+            </div>
+        </div>
+    );
+}
+
 export default function CreateClientModal({
     open,
     onClose,
@@ -102,6 +158,9 @@ export default function CreateClientModal({
               pan: editData.pan ?? "",
               gstCertificate: editData.gstCertificate ?? "",
               clientType: editData.clientType ?? "CORPORATE",
+              state: editData.state ?? "",
+              stateCode: editData.stateCode ?? "",
+              isSez: editData.isSez ?? false,
           }
         : clientFormInitialValues;
 
@@ -112,8 +171,7 @@ export default function CreateClientModal({
         try {
             // Single POST endpoint handles both create and update.
             // Backend distinguishes update when `id` is present in the payload.
-            const body =
-                isEdit && editData?.id ? { ...values, id: editData.id } : { ...values };
+            const body = isEdit && editData?.id ? { ...values, id: editData.id } : { ...values };
 
             const result = await request(API_ENDPOINTS.clients.list, {
                 method: "POST",
@@ -192,47 +250,158 @@ export default function CreateClientModal({
                                             options={clientTypeOptions}
                                         />
                                         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-                                            <FormikFieldInput name="name" label={<span className="inline-flex items-center gap-1">Name <RequiredMark /></span>} placeholder="Client name" />
-                                            <FormikFieldInput name="poc" label={<span className="inline-flex items-center gap-1">Point of contact <RequiredMark /></span>} placeholder="POC name" />
+                                            <FormikFieldInput
+                                                name="name"
+                                                label={
+                                                    <span className="inline-flex items-center gap-1">
+                                                        Name <RequiredMark />
+                                                    </span>
+                                                }
+                                                placeholder="Client name"
+                                            />
+                                            <FormikFieldInput
+                                                name="poc"
+                                                label={
+                                                    <span className="inline-flex items-center gap-1">
+                                                        Point of contact <RequiredMark />
+                                                    </span>
+                                                }
+                                                placeholder="POC name"
+                                            />
                                         </div>
                                     </div>
                                 </section>
-                                <section aria-labelledby="client-contact-heading" className="rounded-xl border border-border bg-background p-4 sm:p-5">
-                                    <SectionHeader id="client-contact-heading" icon={<MapPin size={18} aria-hidden="true" />} eyebrow="Step 2" title="Contact and address" description="Where to reach the client." badge={<StepBadge>Required</StepBadge>} />
+                                <section
+                                    aria-labelledby="client-contact-heading"
+                                    className="rounded-xl border border-border bg-background p-4 sm:p-5"
+                                >
+                                    <SectionHeader
+                                        id="client-contact-heading"
+                                        icon={<MapPin size={18} aria-hidden="true" />}
+                                        eyebrow="Step 2"
+                                        title="Contact and address"
+                                        description="Where to reach the client."
+                                        badge={<StepBadge>Required</StepBadge>}
+                                    />
                                     <div className="mt-4 space-y-4">
                                         <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
-                                            <FormikFieldInput name="email" label={<span className="inline-flex items-center gap-1">Email <RequiredMark /></span>} type="email" placeholder="Email" />
-                                            <FormikFieldInput name="phone" label={<span className="inline-flex items-center gap-1">Phone number <RequiredMark /></span>} placeholder="Phone number" />
+                                            <FormikFieldInput
+                                                name="email"
+                                                label={
+                                                    <span className="inline-flex items-center gap-1">
+                                                        Email <RequiredMark />
+                                                    </span>
+                                                }
+                                                type="email"
+                                                placeholder="Email"
+                                            />
+                                            <FormikFieldInput
+                                                name="phone"
+                                                label={
+                                                    <span className="inline-flex items-center gap-1">
+                                                        Phone number <RequiredMark />
+                                                    </span>
+                                                }
+                                                placeholder="Phone number"
+                                            />
                                         </div>
-                                        <FormikFieldInput name="address" label={<span className="inline-flex items-center gap-1">Address <RequiredMark /></span>} placeholder="Full address" />
+                                        <FormikFieldInput
+                                            name="address"
+                                            label={
+                                                <span className="inline-flex items-center gap-1">
+                                                    Address <RequiredMark />
+                                                </span>
+                                            }
+                                            placeholder="Full address"
+                                        />
                                     </div>
                                 </section>
                             </div>
-                            <section aria-labelledby="client-business-heading" className="rounded-xl border border-border bg-background p-4 sm:p-5">
-                                <SectionHeader id="client-business-heading" icon={<Building2 size={18} aria-hidden="true" />} eyebrow="Step 3" title="Business and tax details" description="Add these only when billing with GST details." badge={<OptionalBadge />} />
+
+                            <section
+                                aria-labelledby="client-business-heading"
+                                className="rounded-xl border border-border bg-background p-4 sm:p-5"
+                            >
+                                <SectionHeader
+                                    id="client-business-heading"
+                                    icon={<Building2 size={18} aria-hidden="true" />}
+                                    eyebrow="Step 3"
+                                    title="Business and tax details"
+                                    description="Add these only when billing with GST details."
+                                    badge={<OptionalBadge />}
+                                />
+
                                 <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    <FormikFieldInput name="gst" label={<span className="inline-flex items-center gap-1.5">GST number <OptionalBadge /></span>} placeholder="GST number" />
-                                    <FormikFieldInput name="pan" label={<span className="inline-flex items-center gap-1.5">PAN number <OptionalBadge /></span>} placeholder="PAN number" />
+                                    {/* State, State Code and SEZ */}
                                     <div className="sm:col-span-2">
-                                        <FormikFieldInput name="gstCertificate" label={<span className="inline-flex items-center gap-1.5">GST certificate <OptionalBadge /></span>} placeholder="GST certificate URL or number" />
+                                        <ClientTaxFields />
+                                    </div>
+
+                                    <FormikFieldInput
+                                        name="gst"
+                                        label={
+                                            <span className="inline-flex items-center gap-1.5">
+                                                GST number <OptionalBadge />
+                                            </span>
+                                        }
+                                        placeholder="GST number"
+                                    />
+
+                                    <FormikFieldInput
+                                        name="pan"
+                                        label={
+                                            <span className="inline-flex items-center gap-1.5">
+                                                PAN number <OptionalBadge />
+                                            </span>
+                                        }
+                                        placeholder="PAN number"
+                                    />
+
+                                    <div className="sm:col-span-2">
+                                        <FormikFieldInput
+                                            name="gstCertificate"
+                                            label={
+                                                <span className="inline-flex items-center gap-1.5">
+                                                    GST certificate <OptionalBadge />
+                                                </span>
+                                            }
+                                            placeholder="GST certificate URL or number"
+                                        />
                                     </div>
                                 </div>
                             </section>
                         </ModalBody>
 
-
-
                         <ModalFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                                 <MapPin size={14} className="shrink-0" aria-hidden="true" />
-                                <span>Fields marked <span className="font-semibold text-error">*</span> are required.</span>
+                                <span>
+                                    Fields marked{" "}
+                                    <span className="font-semibold text-error">*</span> are
+                                    required.
+                                </span>
                             </p>
                             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-                                <Button variant="outline" onClick={onClose} type="button" disabled={isSubmitting || loading} className="w-full sm:w-auto">
+                                <Button
+                                    variant="outline"
+                                    onClick={onClose}
+                                    type="button"
+                                    disabled={isSubmitting || loading}
+                                    className="w-full sm:w-auto"
+                                >
                                     Cancel
                                 </Button>
-                                <Button type="submit" isLoading={isSubmitting || loading} disabled={isSubmitting || loading} className="w-full sm:w-auto">
-                                    {isSubmitting || loading ? "Saving..." : isEdit ? "Save Changes" : "Add Client"}
+                                <Button
+                                    type="submit"
+                                    isLoading={isSubmitting || loading}
+                                    disabled={isSubmitting || loading}
+                                    className="w-full sm:w-auto"
+                                >
+                                    {isSubmitting || loading
+                                        ? "Saving..."
+                                        : isEdit
+                                          ? "Save Changes"
+                                          : "Add Client"}
                                 </Button>
                             </div>
                         </ModalFooter>

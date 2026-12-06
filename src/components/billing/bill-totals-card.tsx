@@ -5,10 +5,11 @@ import { cn } from "@/lib/utils/cn";
 export interface BillTotalRow {
     label: string;
     value: number;
+    customValue?: ReactNode;
     /** Render the value as a deduction (leading minus sign). */
     deduction?: boolean;
     /** Emphasis of the row. */
-    emphasis?: "total" | "muted";
+    emphasis?: "total" | "subtotal" | "muted";
     /** Optional secondary text rendered under the label. */
     hint?: string;
 }
@@ -27,19 +28,10 @@ interface BillTotalsCardProps {
  * Every amount is rendered with the shared currency formatter so the billing
  * screens and the rest of the application stay consistent.
  */
-export function BillTotalsCard({
-    title,
-    icon,
-    rows,
-    footer,
-    className,
-}: BillTotalsCardProps) {
+export function BillTotalsCard({ title, icon, rows, footer, className }: BillTotalsCardProps) {
     return (
         <section
-            className={cn(
-                "rounded-lg border border-border bg-surface overflow-hidden",
-                className,
-            )}
+            className={cn("rounded-lg border border-border bg-surface overflow-hidden", className)}
         >
             {title && (
                 <header className="flex items-center gap-2 border-b border-border bg-muted/40 px-4 py-2.5">
@@ -88,7 +80,7 @@ export function BillTotalsCard({
                                 )}
                             >
                                 {row.deduction ? "−" : ""}
-                                {formatCurrency(row.value)}
+                                {row.customValue ?? formatCurrency(row.value)}
                             </dd>
                         </div>
                     );

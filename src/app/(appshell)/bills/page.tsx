@@ -164,8 +164,7 @@ export default function BillsPage() {
                 list.map(event => {
                     const eventID = pickFirst<string>(event, ["eventID"]);
                     const id = pickFirst<string>(event, ["id"]);
-                    const title =
-                        pickFirst<string>(event, ["title", "eventName", "name"]) ?? "";
+                    const title = pickFirst<string>(event, ["title", "eventName", "name"]) ?? "";
 
                     return {
                         ids: [eventID, id].filter(Boolean).map(String),
@@ -239,7 +238,7 @@ export default function BillsPage() {
                 // used when it is available.
                 const vendorName = bill.name?.trim() ?? "";
                 const vendorSummary = event
-                    ? (vendorKey
+                    ? ((vendorKey
                           ? event.vendorSummary.find(
                                 summary =>
                                     normalizeVendorKey(summary.vendor) ===
@@ -252,7 +251,7 @@ export default function BillsPage() {
                                     normalizeVendorKey(summary.vendor) ===
                                     normalizeVendorKey(vendorName),
                             )
-                          : undefined)
+                          : undefined))
                     : undefined;
 
                 return {
@@ -315,8 +314,7 @@ export default function BillsPage() {
                 ]).includes(query);
 
             const event = eventMap.get(resolveClientBillEventID(row.bill));
-            const matchesEvent =
-                !clientEventID || (event?.ids ?? []).includes(clientEventID);
+            const matchesEvent = !clientEventID || (event?.ids ?? []).includes(clientEventID);
 
             const matchesStatus = !clientStatus || resolveClientRowStatus(row) === clientStatus;
 
@@ -349,8 +347,7 @@ export default function BillsPage() {
                 ]).includes(query);
 
             const event = eventMap.get(resolveVendorBillEventID(row.bill));
-            const matchesEvent =
-                !vendorEventID || (event?.ids ?? []).includes(vendorEventID);
+            const matchesEvent = !vendorEventID || (event?.ids ?? []).includes(vendorEventID);
 
             const matchesStatus = !vendorStatus || resolveVendorRowStatus(row) === vendorStatus;
 
@@ -445,6 +442,8 @@ export default function BillsPage() {
                 phonecompany: "",
                 estimateNo: "",
                 enquiryCordinate: "",
+                billRecivedFromClient: "0",
+                tdsPaidByClient: "0",
             };
         }
 
@@ -459,6 +458,8 @@ export default function BillsPage() {
             phonecompany: bill.phonecompany ?? "",
             estimateNo: bill.estimateNo ?? "",
             enquiryCordinate: bill.enquiryCordinate ?? "",
+            billRecivedFromClient: String(bill.billRecivedFromClient ?? 0),
+            tdsPaidByClient: String(bill.tdsPaidByClient ?? 0),
         };
     }, [editingClientBill, eventMap]);
 
@@ -475,13 +476,15 @@ export default function BillsPage() {
                 value: summary.grossAmount,
                 emphasis: "total",
             },
-            {
-                label: "TDS deducted",
-                value: summary.tdsAmount,
-                deduction: summary.tdsAmount > 0,
-            },
             { label: "Net bill amount", value: summary.totalAmount },
-            { label: "Amount received", value: summary.receivedAmount },
+            {
+                label: "Amount Received from Client",
+                value: Number(editingClientBill.billRecivedFromClient) || 0,
+            },
+            {
+                label: "TDS Amount Received from Client",
+                value: Number(editingClientBill.tdsPaidByClient) || 0,
+            },
             {
                 label: "Outstanding balance",
                 value: summary.outstandingAmount,
@@ -541,6 +544,8 @@ export default function BillsPage() {
                 clientPONumber: values.clientPONumber,
                 billNo: values.billNo,
                 billDate: toLocalDateTime(values.billDate) ?? bill.billDate ?? null,
+                billRecivedFromClient: Number(values.billRecivedFromClient) || 0,
+                tdsPaidByClient: Number(values.tdsPaidByClient) || 0,
                 billAmt: bill.billAmt,
                 gst: bill.gst,
                 totalAmt: bill.totalAmt,
@@ -557,11 +562,7 @@ export default function BillsPage() {
 
             // The event of the bill is kept with the bill, exactly like the
             // billing modal of the event does.
-            return updateClientBill(
-                bill,
-                body,
-                resolveClientBillEventID(bill) || undefined,
-            );
+            return updateClientBill(bill, body, resolveClientBillEventID(bill) || undefined);
         },
         [editingClientBill, updateClientBill],
     );
@@ -630,9 +631,7 @@ export default function BillsPage() {
                     "Bill Number": row.bill.billNo ?? "",
                     Client: row.clientName,
                     Event: row.eventTitle,
-                    "Bill Date": row.bill.billDate
-                        ? formatShortDate(row.bill.billDate)
-                        : "",
+                    "Bill Date": row.bill.billDate ? formatShortDate(row.bill.billDate) : "",
                     "Bill Amount": row.summary.grossAmount,
                     "Received Amount": row.summary.receivedAmount,
                     "Outstanding Amount": row.summary.outstandingAmount,
@@ -658,7 +657,13 @@ export default function BillsPage() {
             })),
             "vendor-bills-export.csv",
         );
-    }, [tab, filteredClientRows, filteredVendorRows, resolveClientRowStatus, resolveVendorRowStatus]);
+    }, [
+        tab,
+        filteredClientRows,
+        filteredVendorRows,
+        resolveClientRowStatus,
+        resolveVendorRowStatus,
+    ]);
 
     /* ------------------------------------------------------------------ */
     /*  Table                                                              */
@@ -668,8 +673,7 @@ export default function BillsPage() {
     const activeLoading = isClientTab ? client.loading : vendor.loading;
     const activeError = isClientTab ? client.error : vendor.error;
     const activeEventID = isClientTab ? clientEventID : vendorEventID;
-    const activeEventOption =
-        eventOptions.find(option => option.value === activeEventID) ?? null;
+    const activeEventOption = eventOptions.find(option => option.value === activeEventID) ?? null;
 
     return (
         <div className="flex flex-col gap-6 sm:gap-8">
@@ -797,9 +801,7 @@ export default function BillsPage() {
                             <p className="text-sm text-muted-foreground">{activeError}</p>
                             <Button
                                 variant="ghost"
-                                onClick={() =>
-                                    isClientTab ? refetchClient() : refetchVendor()
-                                }
+                                onClick={() => (isClientTab ? refetchClient() : refetchVendor())}
                                 icon={<RefreshCw size={16} />}
                             >
                                 Try Again
@@ -809,7 +811,9 @@ export default function BillsPage() {
                         <>
                             <ClientBillsTable
                                 data={pagedClientRows}
-                                onEdit={setEditingClientBill}
+                                onEdit={bill => {
+                                    setEditingClientBill(bill);
+                                }}
                                 onDelete={bill => setDeleteTarget({ type: "client", bill })}
                                 onStatusChange={updateClientBillStatus}
                                 canEditStatus={canManageBills}
@@ -881,9 +885,7 @@ export default function BillsPage() {
                 onClose={() => setDeleteTarget(null)}
                 onConfirm={handleDeleteConfirm}
                 title={
-                    deleteTarget?.type === "client"
-                        ? "Delete client bill?"
-                        : "Delete vendor bill?"
+                    deleteTarget?.type === "client" ? "Delete client bill?" : "Delete vendor bill?"
                 }
                 description={
                     deleteTarget
@@ -893,7 +895,8 @@ export default function BillsPage() {
                                   : (deleteTarget.bill as VendorBill).invoiceNumber) || "bill"
                           } will be permanently deleted. This action cannot be undone.`
                         : "The bill will be permanently deleted. This action cannot be undone."
-                }                isLoading={deleting}
+                }
+                isLoading={deleting}
             />
         </div>
     );

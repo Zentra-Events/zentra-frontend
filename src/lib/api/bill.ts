@@ -79,14 +79,26 @@ function monthStamp(date: Date = new Date()): string {
 }
 
 /**
- * Bill number of a client bill.
+ * Generates a unique bill number for a client bill.
  *
- * The backend `ClientBill` entity has no event id column, so the event
- * linkage is carried by the bill number. The format follows the house style
- * used by the estimate export (`ID/CLIENT/VERSION/MM-YYYY`).
+ * The bill number contains:
+ * - Event ID
+ * - Month and year
+ * - Sequential bill number (001, 002, 003...)
+ *
+ * This allows multiple client bills to be created for the same event
+ * in the same month without generating duplicate bill numbers.
+ *
+ * Example:
+ * CB/EVT001/11-2026/001
+ * CB/EVT001/11-2026/002
  */
-export function buildClientBillNumber(eventID: string, date: Date = new Date()): string {
-    return `CB/${eventID}/${monthStamp(date)}`;
+export function buildClientBillNumber(
+    eventID: string,
+    sequence = 1,
+    date: Date = new Date(),
+): string {
+    return `CB/${eventID}/${monthStamp(date)}/${String(sequence).padStart(3, "0")}`;
 }
 
 /**
