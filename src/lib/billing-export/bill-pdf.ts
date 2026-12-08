@@ -6,35 +6,43 @@ import {
     formatExportCurrency,
     type BillDocumentConfig,
     type BillDocumentModel,
-    type BillLineItem,
     type BillExportRow,
     type BillSummaryVariant,
 } from "./bill-document";
 
-async function loadImageAsDataUrl(imagePath: string): Promise<string> {
+async function loadImageAsDataUrl(
+    imagePath: string
+): Promise<{ dataUrl: string; format: "PNG" | "JPEG" }> {
     const response = await fetch(imagePath);
 
     if (!response.ok) {
-        throw new Error("Failed to load company logo");
+        throw new Error("Failed to load company image");
     }
 
     const blob = await response.blob();
 
-    return new Promise((resolve, reject) => {
+    const format: "PNG" | "JPEG" = blob.type.toLowerCase().includes("png")
+        ? "PNG"
+        : "JPEG";
+
+    const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
 
         reader.onloadend = () => {
             if (typeof reader.result === "string") {
                 resolve(reader.result);
             } else {
-                reject(new Error("Failed to read company logo"));
+                reject(new Error("Failed to read company image"));
             }
         };
 
-        reader.onerror = () => reject(new Error("Failed to read company logo"));
+        reader.onerror = () =>
+            reject(new Error("Failed to read company image"));
 
         reader.readAsDataURL(blob);
     });
+
+    return { dataUrl, format };
 }
 const PDF_COLORS = {
     titleBg: [231, 231, 231] as [number, number, number],
@@ -46,34 +54,7 @@ const PDF_COLORS = {
 
 const formatPdfCurrency = (value?: number | null) => formatExportCurrency(Number(value ?? 0));
 
-function buildGstCell(item: BillLineItem): string {
-    const igstRate = Number(item.igstRate ?? 0);
-    const igstAmount = Number(item.igstAmount ?? 0);
 
-    const cgstRate = Number(item.cgstRate ?? 0);
-    const cgstAmount = Number(item.cgstAmount ?? 0);
-
-    const sgstRate = Number(item.sgstRate ?? 0);
-    const sgstAmount = Number(item.sgstAmount ?? 0);
-
-    const hasIGST = igstRate > 0 || igstAmount > 0;
-
-    if (hasIGST) {
-        return `IGST ${igstRate}%\n${formatPdfCurrency(igstAmount)}`;
-    }
-
-    const gstLines: string[] = [];
-
-    if (cgstRate > 0 || cgstAmount > 0) {
-        gstLines.push(`CGST ${cgstRate}%`, formatPdfCurrency(cgstAmount));
-    }
-
-    if (sgstRate > 0 || sgstAmount > 0) {
-        gstLines.push(`SGST ${sgstRate}%`, formatPdfCurrency(sgstAmount));
-    }
-
-    return gstLines.length ? gstLines.join("\n") : "—";
-}
 
 function summaryFillColor(variant: BillSummaryVariant): [number, number, number] {
     if (variant === "total") return PDF_COLORS.totalBg;
@@ -271,24 +252,24 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
 
     const logoBoxY = y + (companyHeaderHeight - logoBoxHeight) / 2;
 
-    if (model.logo) {
-        try {
-            const logoData = await loadImageAsDataUrl(model.logo);
+  if (model.logo) {
+    try {
+        const logoImage = await loadImageAsDataUrl(model.logo);
 
-            doc.addImage(
-                logoData,
-                "JPEG",
-                logoBoxX,
-                logoBoxY,
-                logoBoxWidth,
-                logoBoxHeight,
-                undefined,
-                "FAST",
-            );
-        } catch (error) {
-            console.error("Failed to add company logo to PDF:", error);
-        }
+        doc.addImage(
+            logoImage.dataUrl,
+            logoImage.format,
+            logoBoxX,
+            logoBoxY,
+            logoBoxWidth,
+            logoBoxHeight,
+            undefined,
+            "FAST",
+        );
+    } catch (error) {
+        console.error("Failed to add company logo to PDF:", error);
     }
+}
 
     y += companyHeaderHeight;
 
@@ -466,50 +447,35 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
     const itemRows: RowInput[] = [];
 
     model.rows.forEach((row: BillExportRow) => {
-        if (row.type !== "item") return;
+    if (row.type !== "item") return;
 
-        const item = row.item;
+    const item = row.item;
 
-        itemRows.push([
-            String(row.serial),
-
-            [item.name, item.details].filter(Boolean).join("\n") || "—",
-
-            item.sacHsnCode ? `${item.itemType || "SAC"} - ${item.sacHsnCode}` : "—",
-
-            String(item.quantity ?? 0),
-
-            item.unit || "—",
-
-            formatPdfCurrency(item.rate),
-
-            formatPdfCurrency(item.amount),
-
-            formatPdfCurrency(item.discount ?? 0),
-
-            formatPdfCurrency(item.taxableValue ?? item.amount),
-
-            buildGstCell(item),
-
-            formatPdfCurrency(item.total ?? item.amount),
-        ]);
-    });
-
-    const tableHead = [
-        [
-            "S. No.",
-            "Description",
-            "SAC / HSN",
-            "Qty",
-            "Unit",
-            "Rate",
-            "Amount",
-            "Discount",
-            "Taxable Value",
-            "GST",
-            "Total",
-        ],
-    ];
+    itemRows.push([
+        String(row.serial),
+        [item.name, item.details].filter(Boolean).join("\n") || "—",
+        item.sacHsnCode ? `${item.itemType || "SAC"} - ${item.sacHsnCode}` : "—",
+        String(item.quantity ?? 0),
+        item.unit || "—",
+        formatPdfCurrency(item.rate),
+        formatPdfCurrency(item.discount ?? 0),
+        formatPdfCurrency(item.taxableValue ?? item.amount),
+        formatPdfCurrency(item.total ?? item.amount),
+    ]);
+});
+   const tableHead = [
+    [
+        "S. No.",
+        "Description",
+        "SAC / HSN",
+        "Qty",
+        "Unit",
+        "Rate",
+        "Discount",
+        "Taxable Value",
+        "Total",
+    ],
+];
 
     if (itemRows.length > 0) {
         autoTable(doc, {
@@ -539,25 +505,23 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
                 cellPadding: 1,
             },
 
-            columnStyles: {
-                0: { halign: "center" },
-                1: { halign: "left" },
-                2: {
-                    halign: "center",
-                    overflow: "ellipsize",
-                },
-                3: { halign: "center" },
-                4: { halign: "center" },
-                5: { halign: "right" },
-                6: { halign: "right" },
-                7: { halign: "right" },
-                8: { halign: "right" },
-                9: { halign: "center" },
-                10: {
-                    halign: "right",
-                    fontStyle: "bold",
-                },
-            },
+           columnStyles: {
+    0: { halign: "center" },
+    1: { halign: "left" },
+    2: {
+        halign: "center",
+        overflow: "ellipsize",
+    },
+    3: { halign: "center" },
+    4: { halign: "center" },
+    5: { halign: "right" },
+    6: { halign: "right" },
+    7: { halign: "right" },
+    8: {
+        halign: "right",
+        fontStyle: "bold",
+    },
+},
 
             showHead: "everyPage",
 
@@ -783,52 +747,132 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
     // 10. COMMON SEAL AND AUTHORIZED SIGNATORY
     // --------------------------------------------------
 
-    ensureSpace(38);
+   ensureSpace(55);
 
-    const signatureHeight = 25;
+const signatureHeight = 48;
 
-    const leftSignatureX = margin;
-    const rightSignatureX = margin + footerColumnWidth;
+const leftSignatureX = margin;
+const rightSignatureX = margin + footerColumnWidth;
 
-    drawCell(doc, leftSignatureX, y, footerColumnWidth, signatureHeight, "");
+// Draw the two footer boxes
+drawCell(doc, leftSignatureX, y, footerColumnWidth, signatureHeight, "");
+drawCell(doc, rightSignatureX, y, footerColumnWidth, signatureHeight, "");
 
-    drawCell(doc, rightSignatureX, y, footerColumnWidth, signatureHeight, "");
+// Section headings
+doc.setFont("helvetica", "bold");
+doc.setFontSize(7.5);
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
+doc.text("COMMON SEAL", leftSignatureX + 3, y + 5);
 
-    doc.text("COMMON SEAL", leftSignatureX + 3, y + 5);
+doc.text(
+    `For ${issuer?.companyName || ""}`,
+    rightSignatureX + footerColumnWidth - 3,
+    y + 5,
+    { align: "right" },
+);
 
-    doc.text(`For ${issuer?.companyName || ""}`, rightSignatureX + footerColumnWidth - 3, y + 5, {
-        align: "right",
-    });
+// Add Be Good company seal
+if (footer?.sealImage) {
+    try {
+        const sealImage = await loadImageAsDataUrl(footer.sealImage);
 
-    doc.setLineWidth(0.2);
+        const props = doc.getImageProperties(sealImage.dataUrl);
 
-    doc.line(
-        rightSignatureX + footerColumnWidth - 42,
-        y + 25,
-        rightSignatureX + footerColumnWidth - 3,
-        y + 25,
-    );
+        const maxWidth = footerColumnWidth - 10;
+        const maxHeight = 25;
 
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7);
+        const scale = Math.min(
+            maxWidth / props.width,
+            maxHeight / props.height,
+        );
 
-    doc.text("Authorized Signatory", rightSignatureX + footerColumnWidth - 3, y + 29, {
-        align: "right",
-    });
+        const imageWidth = props.width * scale;
+        const imageHeight = props.height * scale;
 
-    doc.setFont("helvetica", "normal");
+        doc.addImage(
+            sealImage.dataUrl,
+            sealImage.format,
+            leftSignatureX + 3,
+            y + 8,
+            imageWidth,
+            imageHeight,
+            undefined,
+            "FAST",
+        );
+    } catch (error) {
+        console.error("Failed to add company seal to PDF:", error);
+    }
+}
 
-    doc.text(footer?.authorizedSignatory || "", rightSignatureX + footerColumnWidth - 3, y + 33, {
-        align: "right",
-    });
+// Add Be Good authorized signature
+if (footer?.signatureImage) {
+    try {
+        const signatureImage = await loadImageAsDataUrl(
+            footer.signatureImage,
+        );
 
-    doc.setFont("helvetica", "normal");
+        const props = doc.getImageProperties(signatureImage.dataUrl);
 
-    doc.text(footer?.commonSealText || "", leftSignatureX + 3, y + 12);
+        const maxWidth = footerColumnWidth - 10;
+        const maxHeight = 18;
 
+        const scale = Math.min(
+            maxWidth / props.width,
+            maxHeight / props.height,
+        );
+
+        const imageWidth = props.width * scale;
+        const imageHeight = props.height * scale;
+
+        doc.addImage(
+            signatureImage.dataUrl,
+            signatureImage.format,
+            rightSignatureX + footerColumnWidth - 3 - imageWidth,
+            y + 9,
+            imageWidth,
+            imageHeight,
+            undefined,
+            "FAST",
+        );
+    } catch (error) {
+        console.error("Failed to add company signature to PDF:", error);
+    }
+}
+
+// Authorized signatory line
+doc.setLineWidth(0.2);
+
+doc.line(
+    rightSignatureX + footerColumnWidth - 42,
+    y + 32,
+    rightSignatureX + footerColumnWidth - 3,
+    y + 32,
+);
+
+doc.setFont("helvetica", "bold");
+doc.setFontSize(7);
+
+doc.text(
+    "Authorized Signatory",
+    rightSignatureX + footerColumnWidth - 3,
+    y + 39,
+    { align: "right" },
+);
+
+doc.setFont("helvetica", "normal");
+
+doc.text(
+    footer?.authorizedSignatory || "",
+    rightSignatureX + footerColumnWidth - 3,
+    y + 44,
+    { align: "right" },
+);
+
+doc.text(
+    footer?.commonSealText || "",
+    leftSignatureX + 3,
+    y + 39,
+);
     return doc.output("blob");
 }
 
