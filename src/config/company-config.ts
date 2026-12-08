@@ -1,5 +1,5 @@
 export const companyConfig = {
-    ARUN: {
+    BE_GOOD: {
         companyName: "BE GOOD",
         logo: "/BeGoodLogo.jpg",
         address: "98/1380, Manvila Kulathur, Thiruvananthapuram, Kerala 695583",
@@ -9,10 +9,12 @@ export const companyConfig = {
         bankName: "Axis Bank",
         bankAccountNumber: "920020067000851",
         bankIfscCode: "UTIB0000802",
-         stateCode: "32",
+        stateCode: "32",
+        seal: "/BeGoodSeal.png",
+        signature: "/BeGoodSignature.png",
     },
 
-    SUJITH: {
+    EXCITO: {
         companyName: "Excito Events",
         logo: "/excito-logo.png",
         address: "EVRA 387, Eswara Vilasam Road, Vazhuthacaud, Thycaud, Trivandrum-695014, Kerala, India",
@@ -24,6 +26,8 @@ export const companyConfig = {
         bankAccountNumber: "268402000000039",
         bankIfscCode: "IOBA0002684",
         branch: "Sasthamangalam",
-         stateCode: "32",
+        stateCode: "32",
+        seal: "/ExcitoSeal.png",
+        signature: "/ExcitoSignature.png",
     },
 } as const;
