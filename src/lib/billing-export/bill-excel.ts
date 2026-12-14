@@ -5,7 +5,7 @@ import {
     type BillDocumentConfig,
 } from "./bill-document";
 import { downloadBlob } from "@/lib/document-export/download";
-
+import { formatShortDate } from "../utils/date";
 const BORDER: Partial<ExcelJS.Borders> = {
     top: { style: "thin" },
     left: { style: "thin" },
@@ -57,6 +57,7 @@ export async function generateBillExcelBuffer(
     config: BillDocumentConfig,
 ): Promise<ArrayBuffer> {
     const model = buildBillDocumentModel(config);
+    const isCreditNote = config.title === "Credit Note";
     const workbook = new ExcelJS.Workbook();
 
     workbook.creator = "Zentra";
@@ -142,7 +143,7 @@ sheet.getRow(4).height = 24;
 sheet.mergeCells("A6:I6");
 
 const titleCell = sheet.getCell("A6");
-titleCell.value = "TAX INVOICE";
+titleCell.value = isCreditNote ? "CREDIT NOTE" : "TAX INVOICE";
 titleCell.font = {
     bold: true,
     size: 16,
@@ -177,16 +178,45 @@ sheet.getRow(rowIndex).height = 24;
 rowIndex++;
 
 // Invoice details
-const invoiceDetails = [
-    ["Invoice Number", model.invoiceDetails?.invoiceNumber ?? model.billNumber ?? ""],
-    ["Invoice Date", model.invoiceDetails?.invoiceDate ?? model.billDate ?? ""],
-    ["Date of Supply", model.invoiceDetails?.dateOfSupply ?? ""],
-    ["Place of Supply", model.invoiceDetails?.placeOfSupply ?? ""],
-    ["Reverse Charge Applicable", model.invoiceDetails?.reverseCharge === true ? "Yes" : "No"],
-    ["State", model.invoiceDetails?.state ?? ""],
-    ["State Code", model.invoiceDetails?.stateCode ?? ""],
-    ["SEZ", model.invoiceDetails?.sez ?? ""],
-];
+const invoiceDetails = isCreditNote
+    ? [
+          ["Credit Note Number", model.billNumber ?? ""],
+          ["Credit Note Date", formatShortDate(model.billDate) || ""],
+          ["Against Invoice Number", model.invoiceDetails?.invoiceNumber ?? ""],
+          [
+              "Original Invoice Date",
+              formatShortDate(model.invoiceDetails?.invoiceDate) || "",
+          ],
+          [
+              "Date of Supply",
+              formatShortDate(model.invoiceDetails?.dateOfSupply) || "",
+          ],
+          [
+              "Reason for Credit Note",
+              model.meta.find(entry => entry.label === "Reason")?.value ?? "",
+          ],
+          [
+              "Place of Supply",
+              model.invoiceDetails?.placeOfSupply ?? "",
+          ],
+          [
+              "Reverse Charge",
+              model.invoiceDetails?.reverseCharge === true ? "Yes" : "No",
+          ],
+          ["State", model.invoiceDetails?.state ?? ""],
+          ["State Code", model.invoiceDetails?.stateCode ?? ""],
+          ["SEZ", model.invoiceDetails?.sez ?? ""],
+      ]
+    : [
+          ["Invoice Number", model.invoiceDetails?.invoiceNumber ?? model.billNumber ?? ""],
+          ["Invoice Date", model.invoiceDetails?.invoiceDate ?? model.billDate ?? ""],
+          ["Date of Supply", model.invoiceDetails?.dateOfSupply ?? ""],
+          ["Place of Supply", model.invoiceDetails?.placeOfSupply ?? ""],
+          ["Reverse Charge Applicable", model.invoiceDetails?.reverseCharge === true ? "Yes" : "No"],
+          ["State", model.invoiceDetails?.state ?? ""],
+          ["State Code", model.invoiceDetails?.stateCode ?? ""],
+          ["SEZ", model.invoiceDetails?.sez ?? ""],
+      ];
 
 for (const [label, value] of invoiceDetails) {
     sheet.mergeCells(rowIndex, 1, rowIndex, 2);

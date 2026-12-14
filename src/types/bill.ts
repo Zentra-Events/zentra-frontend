@@ -43,6 +43,14 @@ export interface ClientBill {
     enquiryCordinate?: string | null;
     /** Client phone number captured on the bill. */
     phonecompany?: string | null;
+    /** Client details captured when the bill is created. */
+clientName?: string | null;
+gstin?: string | null;
+gstn?: string | null;
+pan?: string | null;
+contact?: string | null;
+phone?: string | null;
+billingAddress?: string | null;
     /** Event title (free text, as stored by the backend). */
     event?: string | null;
     eventDate?: string | null;
@@ -50,6 +58,16 @@ export interface ClientBill {
     clientPONumber?: string | null;
     /** Bill number, e.g. `CB/<eventID>/<MM-YYYY>`. */
     billNo?: string | null;
+
+billAddress?: string | null;
+
+receipt?: {
+    type?: string | null;
+    data?: string | null;
+} | null;
+
+billReceivedDate?: string | null;
+
     /** Company bank details stored with this bill. */
     bankName?: string | null;
     accountNumber?: string | null;
@@ -77,7 +95,10 @@ isgst?: number | null;
 
 /** Combined CGST and SGST amount. */
 scgst?: number | null;
-
+/** Individual GST percentages saved with the Credit Note. */
+cgstPercent?: number | null;
+sgstPercent?: number | null;
+igstPercent?: number | null;
 /** Customer category, such as SEZ or Normal. */
 customerType?: string | null;
     /** Gross bill value including GST. */
@@ -105,6 +126,17 @@ customerType?: string | null;
     discount?: number;
     balance?: number;
     advance?: number;
+     /** Credit Note reference number. */
+    creditNoteNumber?: string | null;
+
+    /** Reason for issuing the Credit Note. */
+    creditNoteReason?: string | null;
+
+    /** Credit Note issue date. */
+    creditNoteDate?: string | null;
+
+    /** Credit Note details stored independently from the original bill. */
+    creditNote?: ClientBill | null;
 }
 
 /* ------------------------------------------------------------------ */

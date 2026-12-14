@@ -51,6 +51,7 @@ interface UseBillingReturn {
     /** `true` while the status of a bill is being updated. */
     updatingStatus: boolean;
     refetch: () => Promise<void>;
+    refreshClient: () => Promise<void>;
     /** Creates the client bill; resolves to `true` when the bill was created. */
     generateClientBill: (body: Partial<ClientBill>) => Promise<boolean>;
     /** Creates the vendor bill; resolves to `true` when the bill was created. */
@@ -104,6 +105,20 @@ export function useBilling({
         setVendorBills(vendorBillList);
     }, [eventID]);
 
+
+    const refreshClient = useCallback(async () => {
+    if (!clientId) {
+        setClient(null);
+        return;
+    }
+
+    try {
+        const latestClient = await fetchClient(clientId);
+        setClient(latestClient);
+    } catch (err) {
+        console.error("Failed to refresh Client Master:", err);
+    }
+}, [clientId]);
     /**
      * The update and delete operations are shared with the global bills page,
      * so the business rules live in a single place.
@@ -142,14 +157,7 @@ export function useBilling({
 
             setEstimates(estimateList);
             setVendors(vendorList);
-
-            if (clientId) {
-                fetchClient(clientId)
-                    .then(setClient)
-                    .catch(err => console.warn("Failed to load client:", err));
-            } else {
-                setClient(null);
-            }
+await refreshClient();
 
             await loadBills();
         } catch (err) {
@@ -162,7 +170,7 @@ export function useBilling({
         } finally {
             setLoading(false);
         }
-    }, [enabled, eventID, enquiryId, clientId, loadBills]);
+    }, [enabled, eventID, enquiryId, refreshClient, loadBills]);
 
     useEffect(() => {
         if (!enabled) {
@@ -385,6 +393,7 @@ if (clientBills.some(bill => (bill.billNo ?? "") === reference)) {
         updating,
         updatingStatus,
         refetch,
+        refreshClient,
         generateClientBill,
         generateVendorBill,
         updateClientBill,
