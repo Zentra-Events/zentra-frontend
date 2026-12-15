@@ -88,10 +88,10 @@ branch = "",
         isSez: clientIsSez,
         customerType,
         companyName: "",
-        bankName: "",
-        accountNumber: "",
-        ifscCode: "",
-        branch: "",
+bankName,
+accountNumber,
+ifscCode,
+branch,
     });
 
 useEffect(() => {
@@ -121,6 +121,22 @@ isSez:
     clientState,
     clientStateCode,
 ]);
+
+useEffect(() => {
+    setDetails(previous => ({
+        ...previous,
+        bankName,
+        accountNumber,
+        ifscCode,
+        branch,
+    }));
+}, [
+    bankName,
+    accountNumber,
+    ifscCode,
+    branch,
+]);
+
 
    const handleChange = (
     field: keyof ClientBillDetails,
@@ -353,48 +369,24 @@ isSez:
     </div>
 </div>
 
-       {/* Bank Account Details */}
+     {/* Bank Account Details */}
 <div className="rounded-lg border border-border p-4 space-y-4">
     <div>
         <h4 className="text-sm font-semibold text-foreground">
             🏦 Our Bank Details (For Payments)
         </h4>
-        <p className="text-xs text-muted-foreground mt-1">
-            ℹ These company bank details will be shared with your client.
+
+        <p className="mt-1 text-xs text-muted-foreground">
+            These details will be shared with your client. You can edit them
+            if required.
         </p>
     </div>
 
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
- {
-    label: "Bank Name",
-    value: bankName,
-},
-{
-    label: "Account Number",
-    value: accountNumber,
-},
-{
-    label: "IFSC Code",
-    value: ifscCode,
-},
-{
-    label: "Branch",
-    value: branch,
-},
-        ].map((detail) => (
-            <div
-                key={detail.label}
-                className="rounded-md border border-border bg-muted/30 p-3"
-            >
-                <p className="text-xs text-muted-foreground mb-1">
-                    {detail.label}
-                </p>
-                <p className="text-sm font-medium text-foreground break-all">
-                    {detail.value || "—"}
-                </p>
-            </div>
-        ))}
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {renderInput("Bank Name", "bankName")}
+        {renderInput("Account Number", "accountNumber")}
+        {renderInput("IFSC Code", "ifscCode")}
+        {renderInput("Branch", "branch")}
     </div>
 </div>
     </div>

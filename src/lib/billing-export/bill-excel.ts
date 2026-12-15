@@ -2,7 +2,6 @@
 import ExcelJS from "exceljs";
 import {
     buildBillDocumentModel,
-    INVOICE_EXPORT_COLUMNS,
     type BillDocumentConfig,
 } from "./bill-document";
 import { downloadBlob } from "@/lib/document-export/download";
@@ -96,13 +95,12 @@ sheet.columns = [
     { width: 14 },  // Rate
     { width: 12 },  // Discount
     { width: 16 },  // Taxable Value
-    { width: 12 },  // GST
     { width: 16 },  // Total
 ];
 
 
 // Company header
-sheet.mergeCells("D1:J1");
+sheet.mergeCells("D1:I1");
 sheet.getCell("D1").value = model.issuer?.companyName ?? "";
 sheet.getCell("D1").font = {
     bold: true,
@@ -114,7 +112,7 @@ sheet.getCell("D1").alignment = {
     wrapText: true,
 };
 
-sheet.mergeCells("D2:J3");
+sheet.mergeCells("D2:I3");
 sheet.getCell("D2").value = model.issuer?.address ?? "";
 sheet.getCell("D2").alignment = {
     horizontal: "center",
@@ -122,7 +120,7 @@ sheet.getCell("D2").alignment = {
     wrapText: true,
 };
 
-sheet.mergeCells("D4:J4");
+sheet.mergeCells("D4:I4");
 sheet.getCell("D4").value = [
     model.issuer?.phone,
     model.issuer?.email,
@@ -141,7 +139,7 @@ sheet.getRow(4).height = 24;
 
 
    // Invoice title
-sheet.mergeCells("A6:J6");
+sheet.mergeCells("A6:I6");
 
 const titleCell = sheet.getCell("A6");
 titleCell.value = "TAX INVOICE";
@@ -166,7 +164,7 @@ sheet.getRow(6).height = 32;
    let rowIndex = 7;
 
 // Invoice details heading
-sheet.mergeCells(rowIndex, 1, rowIndex, 10);
+sheet.mergeCells(rowIndex, 1, rowIndex, 9);
 sheet.getCell(rowIndex, 1).value = "INVOICE DETAILS";
 sheet.getCell(rowIndex, 1).font = { bold: true, size: 11 };
 sheet.getCell(rowIndex, 1).fill = {
@@ -195,10 +193,10 @@ for (const [label, value] of invoiceDetails) {
     sheet.getCell(rowIndex, 1).value = label;
     sheet.getCell(rowIndex, 1).font = { bold: true };
 
-    sheet.mergeCells(rowIndex, 3, rowIndex, 10);
+    sheet.mergeCells(rowIndex, 3, rowIndex, 9);
     sheet.getCell(rowIndex, 3).value = value;
 
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 9; col++) {
         sheet.getCell(rowIndex, col).border = BORDER;
         sheet.getCell(rowIndex, col).alignment = {
             vertical: "middle",
@@ -214,7 +212,7 @@ for (const [label, value] of invoiceDetails) {
 rowIndex++;
 
 // Bill To Party section
-sheet.mergeCells(rowIndex, 1, rowIndex, 10);
+sheet.mergeCells(rowIndex, 1, rowIndex, 9);
 
 sheet.getCell(rowIndex, 1).value = "BILL TO PARTY";
 sheet.getCell(rowIndex, 1).font = {
@@ -248,14 +246,14 @@ for (let i = 0; i < partyDetails.length; i++) {
     sheet.getCell(currentRow, 1).value = partyDetails[i][0];
     sheet.getCell(currentRow, 1).font = { bold: true };
 
-    sheet.mergeCells(currentRow, 3, currentRow, 5);
+    sheet.mergeCells(currentRow, 3, currentRow, 4);
     sheet.getCell(currentRow, 3).value = partyDetails[i][1];
 
     sheet.getRow(currentRow).height = 30;
 }
 
 // Right side: One single Billing Address box
-sheet.mergeCells(addressStartRow, 6, addressEndRow, 10);
+sheet.mergeCells(addressStartRow, 5, addressEndRow, 9);
 
 const addressCell = sheet.getCell(addressStartRow, 6);
 
@@ -281,13 +279,13 @@ addressCell.alignment = {
 
 // Apply borders to all cells in the section
 for (let row = addressStartRow; row <= addressEndRow; row++) {
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 9; col++) {
         sheet.getCell(row, col).border = BORDER;
     }
 }
 
 // Explicitly apply the outer border to the Billing Address area
-for (let col = 6; col <= 10; col++) {
+for (let col = 5; col <= 9; col++) {
     sheet.getCell(addressStartRow, col).border = {
         ...sheet.getCell(addressStartRow, col).border,
         top: { style: "thin" },
@@ -300,13 +298,13 @@ for (let col = 6; col <= 10; col++) {
 }
 
 for (let row = addressStartRow; row <= addressEndRow; row++) {
-    sheet.getCell(row, 6).border = {
-        ...sheet.getCell(row, 6).border,
+    sheet.getCell(row, 5).border = {
+        ...sheet.getCell(row, 5).border,
         left: { style: "thin" },
     };
 
-    sheet.getCell(row, 10).border = {
-        ...sheet.getCell(row, 10).border,
+    sheet.getCell(row, 9).border = {
+        ...sheet.getCell(row, 9).border,
         right: { style: "thin" },
     };
 }
@@ -314,18 +312,33 @@ for (let row = addressStartRow; row <= addressEndRow; row++) {
 // Move to the next section
 rowIndex = addressEndRow + 1;
 // Table header
-   INVOICE_EXPORT_COLUMNS.forEach((header, index) => {
-        const cell = sheet.getCell(rowIndex, index + 1);
-        cell.value = header;
-        cell.font = { bold: true };
-        cell.alignment = { horizontal: "center", vertical: "middle" };
-        cell.fill = {
-            type: "pattern",
-            pattern: "solid",
-            fgColor: { argb: "FFE6E0F8" },
-        };
-        cell.border = BORDER;
-    });
+   const excelColumns = [
+    "Sl. No.",
+    "Description",
+    "SAC / HSN",
+    "Quantity",
+    "Unit",
+    "Rate",
+    "Discount",
+    "Taxable Value",
+    "Total",
+];
+
+excelColumns.forEach((header, index) => {
+    const cell = sheet.getCell(rowIndex, index + 1);
+    cell.value = header;
+    cell.font = { bold: true };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+    cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFE6E0F8" },
+    };
+    cell.border = BORDER;
+});
+
+sheet.getRow(rowIndex).height = 24;
+rowIndex++;
 
     sheet.getRow(rowIndex).height = 24;
     rowIndex++;
@@ -348,13 +361,12 @@ excelRow.values = [
     item.rate,
     item.discount ?? 0,
     item.taxableValue ?? item.amount,
-    "", // GST - leave blank for now
     item.total ?? item.amount,
 ];
 
 
    
-for (let col = 1; col <= 10; col++) {
+for (let col = 1; col <= 9; col++) {
     const cell = excelRow.getCell(col);
 
     cell.border = BORDER;
@@ -371,7 +383,7 @@ for (let col = 1; col <= 10; col++) {
 
 
     
-for (const col of [6, 7, 8, 10]) {
+for (const col of [6, 7, 8, 9]) {
     excelRow.getCell(col).numFmt = "#,##0.00";
 }
 
@@ -392,14 +404,14 @@ for (const summary of model.summary) {
     excelRow.getCell(1).value = summary.label;
     excelRow.getCell(1).font = { bold: true };
 
-    excelRow.getCell(10).value = summary.value;
-    excelRow.getCell(10).numFmt = "#,##0.00";
-    excelRow.getCell(10).alignment = {
+    excelRow.getCell(9).value = summary.value;
+    excelRow.getCell(9).numFmt = "#,##0.00";
+    excelRow.getCell(9).alignment = {
         horizontal: "right",
         vertical: "middle",
     };
 
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 9; col++) {
         const cell = excelRow.getCell(col);
 
         cell.border = BORDER;
@@ -425,7 +437,7 @@ for (const summary of model.summary) {
 // Amount in Words
 rowIndex++;
 
-sheet.mergeCells(rowIndex, 1, rowIndex, 10);
+sheet.mergeCells(rowIndex, 1, rowIndex, 9);
 
 const amountCell = sheet.getCell(rowIndex, 1);
 amountCell.value = `Amount in words: ${model.amountInWords}`;
@@ -435,7 +447,7 @@ amountCell.alignment = {
     vertical: "middle",
 };
 
-for (let col = 1; col <= 10; col++) {
+for (let col = 1; col <= 9; col++) {
     sheet.getCell(rowIndex, col).border = BORDER;
 }
 
@@ -444,8 +456,8 @@ sheet.getRow(rowIndex).height = 32;
 // Bank Details and Terms & Conditions headings
 rowIndex += 2;
 
-// Bank Details heading: A–E
-sheet.mergeCells(rowIndex, 1, rowIndex, 5);
+// Bank Details heading: A–D
+sheet.mergeCells(rowIndex, 1, rowIndex, 4);
 
 sheet.getCell(rowIndex, 1).value = "BANK DETAILS";
 sheet.getCell(rowIndex, 1).font = { bold: true, size: 11 };
@@ -460,8 +472,8 @@ sheet.getCell(rowIndex, 1).fill = {
     fgColor: { argb: "FFE6E0F8" },
 };
 
-// Terms heading: F–J
-sheet.mergeCells(rowIndex, 6, rowIndex, 10);
+// Terms heading: E-I
+sheet.mergeCells(rowIndex, 5, rowIndex, 9);
 
 sheet.getCell(rowIndex, 6).value = "TERMS & CONDITIONS";
 sheet.getCell(rowIndex, 6).font = { bold: true, size: 11 };
@@ -477,7 +489,7 @@ sheet.getCell(rowIndex, 6).fill = {
 };
 
 // Give both heading boxes complete borders
-for (let col = 1; col <= 10; col++) {
+for (let col = 1; col <= 9; col++) {
     sheet.getCell(rowIndex, col).border = BORDER;
 }
 
@@ -497,25 +509,25 @@ const terms = model.footer?.termsAndConditions ?? [];
 const maxRows = Math.max(bankDetails.length, terms.length);
 
 for (let i = 0; i < maxRows; i++) {
-    // Bank Details: A–E
-    if (bankDetails[i]) {
-        sheet.mergeCells(rowIndex, 1, rowIndex, 2);
+   // Bank Details: A–D
+if (bankDetails[i]) {
+    sheet.mergeCells(rowIndex, 1, rowIndex, 2);
 
-        sheet.getCell(rowIndex, 1).value = bankDetails[i][0];
-        sheet.getCell(rowIndex, 1).font = { bold: true };
+    sheet.getCell(rowIndex, 1).value = bankDetails[i][0];
+    sheet.getCell(rowIndex, 1).font = { bold: true };
 
-        sheet.mergeCells(rowIndex, 3, rowIndex, 5);
-        sheet.getCell(rowIndex, 3).value = bankDetails[i][1];
-    }
+    sheet.mergeCells(rowIndex, 3, rowIndex, 4);
+    sheet.getCell(rowIndex, 3).value = bankDetails[i][1];
+}
 
-    // Terms & Conditions: F–J
-    if (terms[i]) {
-        sheet.mergeCells(rowIndex, 6, rowIndex, 10);
-        sheet.getCell(rowIndex, 6).value = `${i + 1}. ${terms[i]}`;
-    }
+// Terms & Conditions: E–I
+if (terms[i]) {
+    sheet.mergeCells(rowIndex, 5, rowIndex, 9);
+    sheet.getCell(rowIndex, 5).value = `${i + 1}. ${terms[i]}`;
+}
 
     // Borders around both separate sections
-    for (let col = 1; col <= 10; col++) {
+    for (let col = 1; col <= 9; col++) {
         const cell = sheet.getCell(rowIndex, col);
 
         cell.border = BORDER;
@@ -528,12 +540,99 @@ for (let i = 0; i < maxRows; i++) {
     sheet.getRow(rowIndex).height = 30;
     rowIndex++;
 }
+// Common Seal and Authorized Signatory headings
+sheet.mergeCells(rowIndex, 1, rowIndex, 4);
+sheet.mergeCells(rowIndex, 5, rowIndex, 9);
 
+sheet.getCell(rowIndex, 1).value = "COMMON SEAL";
+sheet.getCell(rowIndex, 6).value = "AUTHORIZED SIGNATORY";
+
+for (const col of [1, 5]) {
+    sheet.getCell(rowIndex, col).font = {
+        bold: true,
+        size: 11,
+    };
+
+    sheet.getCell(rowIndex, col).alignment = {
+        vertical: "middle",
+        horizontal: "center",
+    };
+
+    sheet.getCell(rowIndex, col).fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FFE6E0F8" },
+    };
+}
+
+for (let col = 1; col <= 9; col++) {
+    sheet.getCell(rowIndex, col).border = BORDER;
+}
+
+sheet.getRow(rowIndex).height = 26;
+rowIndex++;
+
+// Image area
+const imageStartRow = rowIndex;
+
+for (let i = 0; i < 3; i++) {
+    const excelRow = sheet.getRow(rowIndex);
+
+    excelRow.height = 24;
+
+    for (let col = 1; col <= 9; col++) {
+        excelRow.getCell(col).border = BORDER;
+    }
+
+    rowIndex++;
+}
+
+// Add company seal image
+if (model.footer?.sealImage) {
+    try {
+        const sealImage = await loadExcelImage(model.footer.sealImage);
+
+        const sealImageId = workbook.addImage({
+            base64: sealImage.base64,
+            extension: sealImage.extension,
+        });
+
+       sheet.addImage(sealImageId, {
+    tl: { col: 1.5, row: imageStartRow - 1 },
+    ext: { width: 100, height: 100 },
+    editAs: "oneCell",
+});
+    } catch (error) {
+        console.error("Failed to add company seal to Excel:", error);
+    }
+}
+
+// Add authorized signature image
+if (model.footer?.signatureImage) {
+    try {
+        const signatureImage = await loadExcelImage(
+            model.footer.signatureImage,
+        );
+
+        const signatureImageId = workbook.addImage({
+            base64: signatureImage.base64,
+            extension: signatureImage.extension,
+        });
+
+        sheet.addImage(signatureImageId, {
+    tl: { col: 5.5, row: imageStartRow - 1 },
+    ext: { width: 150, height: 65 },
+    editAs: "oneCell",
+});
+    } catch (error) {
+        console.error("Failed to add company signature to Excel:", error);
+    }
+}
 
 // Complete outer border around the entire invoice
 const lastInvoiceRow = rowIndex - 1;
 
-for (let col = 1; col <= 10; col++) {
+for (let col = 1; col <= 9; col++) {
     // Top border
     sheet.getCell(1, col).border = {
         ...sheet.getCell(1, col).border,
@@ -555,8 +654,8 @@ for (let row = 1; row <= lastInvoiceRow; row++) {
     };
 
     // Right border
-    sheet.getCell(row, 10).border = {
-        ...sheet.getCell(row, 10).border,
+    sheet.getCell(row, 9).border = {
+        ...sheet.getCell(row, 9).border,
         right: { style: "medium" },
     };
 }

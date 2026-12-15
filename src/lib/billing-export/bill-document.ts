@@ -72,6 +72,9 @@ export interface BillFooterDetails {
     termsAndConditions?: string[];
     authorizedSignatory?: string;
     commonSealText?: string;
+     // Company-specific images
+    sealImage?: string;
+    signatureImage?: string;
 }
 
 export type BillExportRow =

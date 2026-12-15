@@ -117,6 +117,8 @@ export function ClientBillsPanel({
         companyName: string;
         stateCode: string;
         logo: string;
+        seal?: string;
+        signature?: string;
         address: string;
         phone: string;
         website?: string;
@@ -823,16 +825,20 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             },
 
             footer: {
-                bankName: companyConfig?.bankName || editedClientDetails.bankName || "",
-                accountName: "",
-                accountNumber:
-                    companyConfig?.bankAccountNumber || editedClientDetails.accountNumber || "",
-                ifsc: companyConfig?.bankIfscCode || editedClientDetails.ifscCode || "",
-                branch: companyConfig?.branch || editedClientDetails.branch || "",
-                termsAndConditions: [],
-                authorizedSignatory: "",
-                commonSealText: "",
-            },
+    bankName: editedClientDetails.bankName ?? companyConfig?.bankName ?? "",
+    accountName: "",
+    accountNumber:
+        editedClientDetails.accountNumber ??
+        companyConfig?.bankAccountNumber ??
+        "",
+    ifsc: editedClientDetails.ifscCode ?? companyConfig?.bankIfscCode ?? "",
+    branch: editedClientDetails.branch ?? companyConfig?.branch ?? "",
+    termsAndConditions: [],
+    authorizedSignatory: "",
+    commonSealText: "",
+    sealImage: companyConfig?.seal ?? "",
+    signatureImage: companyConfig?.signature ?? "",
+},
             items: previewItems.map(item => ({
                 name: item.name,
                 details: item.details ?? "",
@@ -942,13 +948,19 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
     const handleCreateBill = () => {
         setSelectedBillId(null);
         setEditing(false);
-        setEditedClientDetails(previous => ({
-            ...previous,
-            state: "",
-            stateCode: "",
-            customerType: "",
-            isSez: false,
-        }));
+       setEditedClientDetails(previous => ({
+    ...previous,
+    state: "",
+    stateCode: "",
+    customerType: "",
+    isSez: false,
+
+    // Reset bank details to company configuration defaults
+    bankName: companyConfig?.bankName ?? "",
+    accountNumber: companyConfig?.bankAccountNumber ?? "",
+    ifscCode: companyConfig?.bankIfscCode ?? "",
+    branch: companyConfig?.branch ?? "",
+}));
         // Reset estimate selection
         setPickItemsFromEstimate(false);
         setEstimatePickerOpen(false);
@@ -1731,7 +1743,17 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             profit: profitAndLoss.profit,
             netHand: profitAndLoss.netHand,
             status: editing && existingBill ? selectedStatus : "PENDING",
-
+// Company bank details saved separately for each bill
+bankName: editedClientDetails.bankName || companyConfig?.bankName || "",
+accountNumber:
+    editedClientDetails.accountNumber ||
+    companyConfig?.bankAccountNumber ||
+    "",
+ifscCode:
+    editedClientDetails.ifscCode ||
+    companyConfig?.bankIfscCode ||
+    "",
+branch: editedClientDetails.branch || companyConfig?.branch || "",
             items: previewItems.map(item => ({
                 item: item.name,
                 description: item.details ?? "",
@@ -1931,10 +1953,18 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
                     }
                     customerType={editedClientDetails.customerType}
                     // Company bank details
-                    bankName={companyConfig?.bankName ?? ""}
-                    accountNumber={companyConfig?.bankAccountNumber ?? ""}
-                    ifscCode={companyConfig?.bankIfscCode ?? ""}
-                    branch={companyConfig?.branch ?? ""}
+                   bankName={editedClientDetails.bankName || companyConfig?.bankName || ""}
+accountNumber={
+    editedClientDetails.accountNumber ||
+    companyConfig?.bankAccountNumber ||
+    ""
+}
+ifscCode={
+    editedClientDetails.ifscCode ||
+    companyConfig?.bankIfscCode ||
+    ""
+}
+branch={editedClientDetails.branch || companyConfig?.branch || ""}
                     onTaxDetailsChange={setTaxDetails}
                 >
                     <section className="rounded-lg border border-border bg-surface p-4">

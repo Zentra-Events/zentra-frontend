@@ -433,27 +433,49 @@ export function BillPreviewModal({
                             </div>
                         </div>
 
-                        {/* Signature and seal */}
-                        <div className="grid min-h-[130px] grid-cols-2 border-t border-black">
-                            <div className="border-r border-black p-3">
-                                <p className="text-[10px] font-bold">COMMON SEAL</p>
-                                <p className="mt-2 text-[10px]">{footer?.commonSealText || ""}</p>
-                            </div>
+                      {/* Signature and seal */}
+<div className="grid min-h-[150px] grid-cols-2 border-t border-black">
+    <div className="border-r border-black p-3">
+        <p className="text-[10px] font-bold">COMMON SEAL</p>
 
-                            <div className="flex flex-col justify-between p-3 text-right">
-                                <p className="text-[10px] font-bold">
-                                    For {issuer?.companyName || ""}
-                                </p>
+        {footer?.sealImage && (
+            <img
+                src={footer.sealImage}
+                alt="Company seal"
+                className="mt-2 h-20 w-28 object-contain object-left"
+            />
+        )}
 
-                                <div>
-                                    <div className="mb-2 ml-auto h-8 w-36 border-b border-black" />
-                                    <p className="text-[10px] font-bold">Authorized Signatory</p>
-                                    <p className="text-[10px]">
-                                        {footer?.authorizedSignatory || ""}
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
+        <p className="mt-1 text-[10px]">
+            {footer?.commonSealText || ""}
+        </p>
+    </div>
+
+    <div className="flex flex-col justify-between p-3 text-right">
+        <p className="text-[10px] font-bold">
+            For {issuer?.companyName || ""}
+        </p>
+
+        <div>
+            {footer?.signatureImage && (
+                <img
+                    src={footer.signatureImage}
+                    alt="Authorized signature"
+                    className="ml-auto mb-1 h-12 w-36 object-contain object-right"
+                />
+            )}
+
+            <div className="mb-2 ml-auto h-8 w-36 border-b border-black" />
+
+            <p className="text-[10px] font-bold">
+                Authorized Signatory
+            </p>
+            <p className="text-[10px]">
+                {footer?.authorizedSignatory || ""}
+            </p>
+        </div>
+    </div>
+</div>
                     </div>
                 </div>
             </ModalBody>
