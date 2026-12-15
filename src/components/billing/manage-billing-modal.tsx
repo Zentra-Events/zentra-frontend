@@ -50,6 +50,7 @@ export function ClientBillingModal({
         estimates,
         clientBills,
         client,
+        refreshClient,
         generating,
         deleting,
         updating,
@@ -133,6 +134,7 @@ export function ClientBillingModal({
                             client={client}
                             estimates={estimates}
                             clientBills={clientBills}
+                            refreshClient={refreshClient}
                             loading={loading}
                             generating={generating}
                             deleting={deleting}

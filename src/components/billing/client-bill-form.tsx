@@ -10,6 +10,7 @@ interface ClientBillFormProps {
     children?: ReactNode;
     onBack: () => void;
     clientName: string;
+    formTitle?: string;
     gst: string;
     pan: string;
     contact: string;
@@ -33,7 +34,7 @@ interface ClientBillFormProps {
     onClientDetailsChange?: (values: ClientBillDetails) => void;
 }
 
-interface ClientBillDetails {
+export interface ClientBillDetails {
     clientName: string;
     gst: string;
     pan: string;
@@ -57,6 +58,7 @@ interface ClientBillDetails {
 export function ClientBillForm({
     children,
     onBack,
+    formTitle = "Client Bill",
     clientName,
     gst,
     pan,
@@ -138,22 +140,18 @@ useEffect(() => {
 ]);
 
 
-   const handleChange = (
+const handleChange = (
     field: keyof ClientBillDetails,
     value: string
 ) => {
-    setDetails((previous) => {
-        const updatedDetails = {
-            ...previous,
-            [field]: value,
-        };
+    const updatedDetails = {
+        ...details,
+        [field]: value,
+    };
 
-        onClientDetailsChange?.(updatedDetails);
-
-        return updatedDetails;
-    });
+    setDetails(updatedDetails);
+    onClientDetailsChange?.(updatedDetails);
 };
-
     const inputClass =
         "w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary";
 
@@ -177,7 +175,7 @@ useEffect(() => {
         <div className="space-y-5">
             <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-foreground">
-                    Create Client Bill
+                    {formTitle}
                 </h3>
 
                 <Button

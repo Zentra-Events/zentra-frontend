@@ -14,6 +14,8 @@ import {
     EmailTagInput,
 } from "@/components/ui";
 import { generateBillPdfBlob } from "@/lib/billing-export/bill-pdf";
+import CreditNotePreviewModal from "./credit-note-preview-modal";
+import type { ClientBill } from "@/types/bill";
 import {
     buildBillDocumentModel,
     type BillDocumentConfig,
@@ -32,6 +34,29 @@ interface ClientBillEmailPreviewModalProps {
     onClose: () => void;
     onSuccess: () => void;
     items: BillItemRow[];
+    creditNote?: Partial<ClientBill>;
+
+originalBill?: ClientBill | null;
+
+creditNoteClientDetails?: {
+    clientName?: string;
+    gst?: string;
+    pan?: string;
+    billingAddress?: string;
+    state?: string;
+    stateCode?: string;
+    bankName?: string;
+    accountNumber?: string;
+    ifscCode?: string;
+    branch?: string;
+};
+
+creditNoteBreakUpRows?: {
+    label: string;
+    value: number;
+    key: string;
+    highlight?: boolean;
+}[];
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -88,17 +113,25 @@ export function ClientBillEmailPreviewModal({
     onClose,
     onSuccess,
     items,
+    creditNote,
+    originalBill,
+    creditNoteClientDetails,
+    creditNoteBreakUpRows,
 }: ClientBillEmailPreviewModalProps) {
     const model = buildBillDocumentModel(config);
+const isCreditNote = config.title
+    .toLowerCase()
+    .includes("credit note");
 
+const documentLabel = isCreditNote ? "Credit Note" : "Client Bill";
     const [to, setTo] = useState(clientEmail);
     const [cc, setCc] = useState("");
-    const [subject, setSubject] = useState(
-        `Client Bill: ${model.filenameBase.replace(/_/g, " ")}`,
-    );
-    const [body, setBody] = useState(
-        `Dear Client,\n\nPlease find attached the client bill for ${eventName || model.title}.\n\nBill Number: ${model.billNumber || model.filenameBase}\n\nPlease review the attached bill and let us know if you have any questions.\n\nBest regards,\nZentra Team`,
-    );
+   const [subject, setSubject] = useState(
+    `${documentLabel}: ${model.filenameBase.replace(/_/g, " ")}`,
+);
+   const [body, setBody] = useState(
+    `Dear Client,\n\nPlease find attached the ${documentLabel.toLowerCase()} for ${eventName || model.title}.\n\n${documentLabel} Number: ${model.billNumber || model.filenameBase}\n\nPlease review the attached document and let us know if you have any questions.\n\nBest regards,\nZentra Team`,
+);
 
     const [sending, setSending] = useState(false);
     const [showPreview, setShowPreview] = useState(false);
@@ -154,7 +187,9 @@ export function ClientBillEmailPreviewModal({
 
             try {
                 // Uses the latest edited document configuration.
-                pdfBlob = await generateBillPdfBlob(config);
+               pdfBlob = await generateBillPdfBlob(config, {
+    hideCompanyFooter: true,
+});
             } catch (error) {
                 console.error("Failed to generate client bill PDF:", error);
                 throw new Error("Failed to generate the client bill PDF.");
@@ -201,7 +236,7 @@ export function ClientBillEmailPreviewModal({
                 );
             }
 
-            toast.success("Client bill sent to client successfully");
+            toast.success(`${documentLabel} sent to client successfully`);
             onSuccess();
             onClose();
         } catch (error) {
@@ -219,6 +254,7 @@ export function ClientBillEmailPreviewModal({
         validate,
         config,
         model.filenameBase,
+        documentLabel,
         to,
         cc,
         subject,
@@ -233,22 +269,40 @@ export function ClientBillEmailPreviewModal({
 
     return (
         <>
-            {showPreview && (
-                <BillPreviewModal
-                    open={showPreview}
-                    onClose={() => setShowPreview(false)}
-                    config={config}
-                    title="Client bill preview"
-                    description={eventName}
-                    items={items}
-                />
-            )}
+          {showPreview && isCreditNote &&
+    creditNote &&
+    originalBill &&
+    creditNoteClientDetails &&
+    creditNoteBreakUpRows && (
+        <CreditNotePreviewModal
+            open={showPreview}
+            config={config}
+            onClose={() => setShowPreview(false)}
+            creditNote={creditNote}
+            originalBill={originalBill}
+            clientDetails={creditNoteClientDetails}
+            items={items}
+            breakUpRows={creditNoteBreakUpRows}
+            showCompanyFooter={false}
+        />
+    )}
+
+{showPreview && !isCreditNote && (
+    <BillPreviewModal
+        open={showPreview}
+        onClose={() => setShowPreview(false)}
+        config={config}
+        title="Client bill preview"
+        description={eventName}
+        items={items}
+    />
+)}
 
             <Modal
                 open={open}
                 onClose={handleCancel}
                 size="xl"
-                title="Send Client Bill to Client"
+                title={`Send ${documentLabel} to Client`}
                 description={model.filenameBase.replace(/_/g, " ")}
                 showCloseIcon
                 closeOnBackdrop={!sending}

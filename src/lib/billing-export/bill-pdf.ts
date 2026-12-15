@@ -1,6 +1,6 @@
 import { jsPDF } from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
-
+import { formatShortDate } from "../utils/date";
 import {
     buildBillDocumentModel,
     formatExportCurrency,
@@ -170,8 +170,14 @@ function drawLabeledCell(
 /**
  * Render the complete invoice preview layout into a PDF.
  */
-export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<Blob> {
+export async function generateBillPdfBlob(
+    config: BillDocumentConfig,
+    options?: {
+        hideCompanyFooter?: boolean;
+    },
+): Promise<Blob> {
     const model: BillDocumentModel = buildBillDocumentModel(config);
+    const isCreditNote = config.title === "Credit Note";
 
     // Landscape gives the 11-column invoice table enough horizontal space.
     const doc = new jsPDF({
@@ -276,13 +282,20 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
     // --------------------------------------------------
     // 2. INVOICE TITLE
     // --------------------------------------------------
-
-    drawCell(doc, margin, y, contentWidth, 10, "INVOICE", {
+drawCell(
+    doc,
+    margin,
+    y,
+    contentWidth,
+    10,
+    isCreditNote ? "CREDIT NOTE INVOICE" : "INVOICE",
+    {
         bold: true,
         fontSize: 12,
         align: "center",
         fill: PDF_COLORS.titleBg,
-    });
+    },
+);
 
     y += 10;
 
@@ -292,72 +305,155 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
 
     const invoice = model.invoiceDetails;
 
-    const leftDetails = [
-        {
-            label: "Invoice Number",
-            value: invoice?.invoiceNumber || model.billNumber || "",
-        },
-        {
-            label: "Invoice Date",
-            value: invoice?.invoiceDate || model.billDate || "",
-        },
-        {
-            label: "Date of Supply",
-            value: invoice?.dateOfSupply || "",
-        },
-        {
-            label: "Reverse Charge Applicable",
-            value: invoice?.reverseCharge === true ? "Yes" : "No",
-        },
-    ];
+   
+const leftDetails = isCreditNote
+    ? [
+          {
+              label: "Credit Note Number",
+              value: model.billNumber || "",
+          },
+          {
+              label: "Credit Note Date",
+              value: formatShortDate(model.billDate) || "",
+          },
+          {
+              label: "Against Invoice Number",
+              value: invoice?.invoiceNumber || "",
+          },
+          {
+              label: "Original Invoice Date",
+              value: formatShortDate(invoice?.invoiceDate) || "",
+          },
+          {
+              label: "Reverse Charge",
+              value: invoice?.reverseCharge === true ? "Yes" : "No",
+          },
+      ]
+    : [
+          {
+              label: "Invoice Number",
+              value: invoice?.invoiceNumber || model.billNumber || "",
+          },
+          {
+              label: "Invoice Date",
+              value: invoice?.invoiceDate || model.billDate || "",
+          },
+          {
+              label: "Date of Supply",
+              value: invoice?.dateOfSupply || "",
+          },
+          {
+              label: "Reverse Charge Applicable",
+              value: invoice?.reverseCharge === true ? "Yes" : "No",
+          },
+      ];
 
-    const rightDetails = [
-        {
-            label: "Place of Supply",
-            value: invoice?.placeOfSupply || "",
-        },
-        {
-            label: "State",
-            value: invoice?.state || "",
-        },
-        {
-            label: "State Code",
-            value: invoice?.stateCode || "",
-        },
-        {
-            label: "SEZ",
-            value: invoice?.sez || "",
-        },
-    ];
+const rightDetails = isCreditNote
+    ? [
+          {
+              label: "Place of Supply",
+              value: invoice?.placeOfSupply || "",
+          },
+          {
+              label: "State",
+              value: invoice?.state || "",
+          },
+          {
+              label: "State Code",
+              value: invoice?.stateCode || "",
+          },
+          {
+              label: "SEZ",
+              value: invoice?.sez || "",
+          },
+          {
+              label: "Date of Supply",
+              value: invoice?.dateOfSupply || "",
+          },
+      ]
+    : [
+          {
+              label: "Place of Supply",
+              value: invoice?.placeOfSupply || "",
+          },
+          {
+              label: "State",
+              value: invoice?.state || "",
+          },
+          {
+              label: "State Code",
+              value: invoice?.stateCode || "",
+          },
+          {
+              label: "SEZ",
+              value: invoice?.sez || "",
+          },
+      ];
+const detailColumnWidth = contentWidth / 2;
+const detailRowHeight = 8;
+const detailRowCount = Math.max(
+    leftDetails.length,
+    rightDetails.length,
+);
 
-    const detailColumnWidth = contentWidth / 2;
-    const detailRowHeight = 8;
+leftDetails.forEach((entry, index) => {
+    drawLabeledCell(
+        doc,
+        margin,
+        y + index * detailRowHeight,
+        detailColumnWidth,
+        detailRowHeight,
+        entry.label,
+        entry.value,
+    );
+});
 
-    leftDetails.forEach((entry, index) => {
-        drawLabeledCell(
-            doc,
-            margin,
-            y + index * detailRowHeight,
-            detailColumnWidth,
-            detailRowHeight,
-            entry.label,
-            entry.value,
-        );
-    });
+rightDetails.forEach((entry, index) => {
+    drawLabeledCell(
+        doc,
+        margin + detailColumnWidth,
+        y + index * detailRowHeight,
+        detailColumnWidth,
+        detailRowHeight,
+        entry.label,
+        entry.value,
+    );
+});
 
-    rightDetails.forEach((entry, index) => {
-        drawLabeledCell(
-            doc,
-            margin + detailColumnWidth,
-            y + index * detailRowHeight,
-            detailColumnWidth,
-            detailRowHeight,
-            entry.label,
-            entry.value,
-        );
-    });
+y += detailRowHeight * detailRowCount;
 
-    y += detailRowHeight * 4;
+
+if (isCreditNote) {
+    const creditNoteReason =
+        model.meta.find(entry => entry.label === "Reason")?.value || "";
+
+    y += 2;
+
+    y += drawSectionHeading(
+        doc,
+        margin,
+        y,
+        contentWidth,
+        "REASON FOR CREDIT NOTE",
+    );
+
+    const reasonLines = doc.splitTextToSize(
+        creditNoteReason,
+        contentWidth - 6,
+    );
+
+    const reasonHeight = Math.max(12, reasonLines.length * 5 + 6);
+
+    doc.rect(margin, y, contentWidth, reasonHeight);
+
+    doc.text(
+        reasonLines,
+        margin + 3,
+        y + 5,
+    );
+
+    y += reasonHeight + 2;
+}
 
     // --------------------------------------------------
     // 4. BILL TO PARTY
@@ -637,9 +733,24 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
     // 8. ADDITIONAL EVENT DETAILS
     // --------------------------------------------------
 
-    const additionalMeta = model.meta.filter(
-        entry => !["Client", "Billing Address", "GSTIN", "PAN"].includes(entry.label),
-    );
+   const creditNoteAdditionalFields = [
+    "Event ID",
+    "Event",
+    "Event Date",
+    "Venue",
+    "Estimate",
+];
+
+const additionalMeta = isCreditNote
+    ? model.meta.filter(entry =>
+          creditNoteAdditionalFields.includes(entry.label),
+      )
+    : model.meta.filter(
+          entry =>
+              !["Client", "Billing Address", "GSTIN", "PAN"].includes(
+                  entry.label,
+              ),
+      );
 
     if (additionalMeta.length > 0) {
         ensureSpace(18);
@@ -685,7 +796,7 @@ export async function generateBillPdfBlob(config: BillDocumentConfig): Promise<B
     // --------------------------------------------------
     // 9. BANK DETAILS AND TERMS
     // --------------------------------------------------
-
+if (!options?.hideCompanyFooter) {
     const footer = model.footer;
 
     const terms = footer?.termsAndConditions ?? [];
@@ -872,7 +983,7 @@ doc.text(
     footer?.commonSealText || "",
     leftSignatureX + 3,
     y + 39,
-);
+);}
     return doc.output("blob");
 }
 

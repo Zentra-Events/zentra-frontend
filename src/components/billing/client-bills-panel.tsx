@@ -4,6 +4,7 @@ import { useMemo, useState, useEffect } from "react";
 import { AlertCircle, Eye, Send, Pencil, Receipt, Trash2 } from "lucide-react";
 import { ClientBillEmailPreviewModal } from "./client-bill-email-preview-modal";
 import { Badge } from "@/components/ui/badge";
+import CreditNoteForm from "./credit-note-form";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
 import type { BillItemRow } from "./bill-items-table";
@@ -12,15 +13,22 @@ import { ClientBillConfirmModal, type ClientBillFormValues } from "./bill-confir
 import { DeleteBillConfirmationModal } from "./delete-bill-confirmation-modal";
 import { BillPreviewModal } from "./bill-preview-modal";
 import type { BillTotalRow } from "./bill-totals-card";
-import { buildClientBillNumber } from "@/lib/api/bill";
-import type { ClientFormData } from "@/types/client";
+import CreditNotePreviewModal from "./credit-note-preview-modal";
+import {
+    buildClientBillNumber,
+    fetchClientBill,
+} from "@/lib/api/bill";
+
 import { updateClient } from "@/lib/api/client";
+import type { ClientFormData } from "@/types/client";
 import { billSummaryRow, toFilenameFragment } from "@/lib/billing-export/bill-document";
 import { ClientBillForm as ClientBillFormComponent } from "./client-bill-form";
 import type { BillDocumentConfig } from "@/lib/billing-export/bill-document";
 import { formatShortDate, toDatePart, toLocalDateTime } from "@/lib/utils/date";
 import { InlineUnitSelect } from "@/components/ui";
 import { QUANTITY_UNITS } from "@/lib/utils/artifact-utils";
+import { apiRequest } from "@/lib/api/api-client";
+import { API_ENDPOINTS } from "@/lib/api/endpoint";
 import { BILL_STATUSES, BILL_STATUS_LABELS, normalizeBillStatus } from "@/lib/utils/bill-status";
 import {
     calculateClientBillTotals,
@@ -37,11 +45,29 @@ import type { BillStatus, ClientBill } from "@/types/bill";
 import type { Client } from "@/types/client";
 import type { EstimateDto } from "@/types/estimate";
 import type { EventResponse } from "@/types/event";
+const parseCreditNote = (
+    creditNote: ClientBill | string | null | undefined
+): ClientBill | null => {
+    if (!creditNote) return null;
 
+    // Backend may return the Credit Note as an object.
+    if (typeof creditNote === "object") {
+        return creditNote;
+    }
+
+    // Keep compatibility with previously saved JSON strings.
+    try {
+        return JSON.parse(creditNote) as ClientBill;
+    } catch {
+        console.error("Unable to parse saved Credit Note:", creditNote);
+        return null;
+    }
+};
 const CLIENT_BILL_UNIT_OPTIONS = [...QUANTITY_UNITS, "Lump Sum"] as const;
 interface ClientBillsPanelProps {
     event: EventResponse;
     client: Client | null;
+    refreshClient: () => Promise<void>;
     /** Every estimate version of the event. */
     estimates: EstimateDto[];
     clientBills: ClientBill[];
@@ -77,6 +103,7 @@ interface ClientBillsPanelProps {
 export function ClientBillsPanel({
     event,
     client,
+     refreshClient,
     estimates,
     clientBills,
     loading,
@@ -90,6 +117,7 @@ export function ClientBillsPanel({
 }: ClientBillsPanelProps) {
     const [previewOpen, setPreviewOpen] = useState(false);
     const [sendBillOpen, setSendBillOpen] = useState(false);
+    const [sendCreditNoteOpen, setSendCreditNoteOpen] = useState(false);
     const [showBillForm, setShowBillForm] = useState(false);
     const [, setTaxDetails] = useState({
         state: "",
@@ -165,10 +193,120 @@ export function ClientBillsPanel({
         advance: 0,
         outstanding: 0,
     });
+
+// Independent Credit Note state
+const [creditNoteItems, setCreditNoteItems] = useState<BillItemRow[]>([]);
+
+// Credit Note - independent Estimate Item Picker
+const [creditNotePickItemsFromEstimate, setCreditNotePickItemsFromEstimate] =
+    useState(false);
+
+const [creditNoteEstimatePickerOpen, setCreditNoteEstimatePickerOpen] =
+    useState(false);
+
+const [creditNoteSelectedEstimateKey, setCreditNoteSelectedEstimateKey] =
+    useState(estimates[0]?.id ?? estimates[0]?.versionTitle ?? "");
+useEffect(() => {
+    if (estimates.length === 0) return;
+
+    const firstEstimateKey =
+        estimates[0].id ??
+        estimates[0].versionTitle ??
+        "0";
+
+    const selectedKeyExists = estimates.some(
+        (estimate, index) =>
+            (estimate.id ?? estimate.versionTitle ?? String(index)) ===
+            creditNoteSelectedEstimateKey,
+    );
+
+    if (!selectedKeyExists) {
+        setCreditNoteSelectedEstimateKey(firstEstimateKey);
+    }
+}, [estimates, creditNoteSelectedEstimateKey]);
+const [
+    creditNoteSelectedEstimateItemIndexesByKey,
+    setCreditNoteSelectedEstimateItemIndexesByKey,
+] = useState<Record<string, number[]>>({});
+
+const [creditNoteDraftEstimateItemIndexes, setCreditNoteDraftEstimateItemIndexes] =
+    useState<number[]>([]);
+
+const [creditNoteAdditionalItems, setCreditNoteAdditionalItems] =
+    useState<
+        {
+            name: string;
+            details: string;
+            itemType: "SAC" | "HSN";
+            sacHsnCode: string;
+            quantity: number;
+            days: number;
+            unit: string;
+            rate: number;
+            amount: number;
+        }[]
+    >([]);
+
+const [creditNoteDraftAdditionalItems, setCreditNoteDraftAdditionalItems] =
+    useState<
+        {
+            name: string;
+            details: string;
+            itemType: "SAC" | "HSN";
+            sacHsnCode: string;
+            quantity: number;
+            days: number;
+            unit: string;
+            rate: number;
+            amount: number;
+        }[]
+    >([]);
+
+const [creditNoteClientDetails, setCreditNoteClientDetails] =
+    useState({ ...editedClientDetails });
+    const [creditNoteDocumentDetails, setCreditNoteDocumentDetails] = useState({
+    creditNoteNumber: "",
+    creditNoteDate: "",
+    creditNoteReason: "",
+});
+const [creditNoteBreakUpValues, setCreditNoteBreakUpValues] =
+    useState<typeof billBreakUpValues>({
+        itemTotal: 0,
+        gstPercent: 0,
+        discount: 0,
+        taxableAmount: 0,
+        cgstPercent: 9,
+        cgstAmount: 0,
+        sgstPercent: 9,
+        sgstAmount: 0,
+        igstPercent: 0,
+        igstAmount: 0,
+        gstAmount: 0,
+        finalAmount: 0,
+        balance: 0,
+        advance: 0,
+        outstanding: 0,
+    });
+
+
+
     const [editingBillItemIndex, setEditingBillItemIndex] = useState<number | null>(null);
     const [editingBillItemDraft, setEditingBillItemDraft] = useState<BillItemRow | null>(null);
+
+    // Independent item editing state for Credit Note
+const [creditNoteEditingBillItemIndex, setCreditNoteEditingBillItemIndex] =
+    useState<number | null>(null);
+
+const [creditNoteEditingBillItemDraft, setCreditNoteEditingBillItemDraft] =
+    useState<BillItemRow | null>(null);
+
+
     const [selectedEstimateItemIndexes, setSelectedEstimateItemIndexes] = useState<number[]>([]);
     const [draftEstimateItemIndexes, setDraftEstimateItemIndexes] = useState<number[]>([]);
+    const [isCreditNoteOpen, setIsCreditNoteOpen] = useState(false);
+    const [creditNotePreviewOpen, setCreditNotePreviewOpen] = useState(false);
+    const [savedCreditNoteBill, setSavedCreditNoteBill] =
+    useState<ClientBill | null>(null);
     const [draftAdditionalItems, setDraftAdditionalItems] = useState<
         {
             name: string;
@@ -345,6 +483,151 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
     const handleDeleteBillItem = (index: number) => {
         setBillItems(previous => previous.filter((_, itemIndex) => itemIndex !== index));
     };
+
+// Credit Note item handlers — independent of original bill
+const handleAddCreditNoteItem = () => {
+    const newItem: BillItemRow = {
+        name: "",
+        details: "",
+        itemType: "SAC",
+        sacHsnCode: "",
+        quantity: 0,
+        days: 0,
+        unit: "nos",
+        rate: 0,
+        amount: 0,
+    };
+
+    setCreditNoteEditingBillItemIndex(creditNoteItems.length);
+    setCreditNoteEditingBillItemDraft({ ...newItem });
+    setCreditNoteItems(previous => [...previous, newItem]);
+};
+
+const handleEditCreditNoteItem = (index: number) => {
+    setCreditNoteEditingBillItemIndex(index);
+    setCreditNoteEditingBillItemDraft({ ...creditNoteItems[index] });
+};
+
+const handleUpdateCreditNoteItem = (
+    field: keyof BillItemRow,
+    value: string | number,
+) => {
+    if (!creditNoteEditingBillItemDraft) return;
+
+    const updated = {
+        ...creditNoteEditingBillItemDraft,
+        [field]: value,
+    };
+
+    const quantity =
+        updated.unit?.trim() === "Lump Sum"
+            ? 1
+            : Number(updated.quantity);
+
+    const updatedItem = {
+        ...updated,
+        quantity,
+        amount: quantity * Number(updated.days ?? 1) * Number(updated.rate),
+    };
+
+    setCreditNoteEditingBillItemDraft(updatedItem);
+
+    setCreditNoteItems(previous =>
+        previous.map((item, index) =>
+            index === creditNoteEditingBillItemIndex ? updatedItem : item,
+        ),
+    );
+
+    const currentItems = creditNoteItems.map((item, index) =>
+        index === creditNoteEditingBillItemIndex ? updatedItem : item,
+    );
+
+    const itemTotal = currentItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
+
+  setCreditNoteBreakUpValues(previous => ({
+    ...previous,
+    itemTotal,
+}));
+};
+
+const handleUpdateCreditNoteItemCode = (
+    index: number,
+    field: "itemType" | "sacHsnCode",
+    value: string,
+) => {
+    const itemType =
+        field === "itemType" ? (value as "SAC" | "HSN") : undefined;
+
+    if (creditNoteEditingBillItemIndex === index) {
+        setCreditNoteEditingBillItemDraft(previous => {
+            if (!previous) return previous;
+
+            return {
+                ...previous,
+                [field]: value,
+                ...(itemType ? { sacHsnCode: "" } : {}),
+            };
+        });
+
+        return;
+    }
+
+    setCreditNoteItems(previous =>
+        previous.map((item, itemIndex) =>
+            itemIndex === index
+                ? {
+                      ...item,
+                      [field]: value,
+                      ...(itemType ? { sacHsnCode: "" } : {}),
+                  }
+                : item,
+        ),
+    );
+};
+
+
+
+const handleSaveCreditNoteItem = () => {
+    if (
+        creditNoteEditingBillItemIndex === null ||
+        !creditNoteEditingBillItemDraft
+    ) {
+        return;
+    }
+
+    if (!creditNoteEditingBillItemDraft.name.trim()) return;
+
+    setCreditNoteItems(previous =>
+        previous.map((item, index) =>
+            index === creditNoteEditingBillItemIndex
+                ? creditNoteEditingBillItemDraft
+                : item,
+        ),
+    );
+
+    setCreditNoteEditingBillItemIndex(null);
+    setCreditNoteEditingBillItemDraft(null);
+};
+
+const handleCancelCreditNoteItem = () => {
+    setCreditNoteEditingBillItemIndex(null);
+    setCreditNoteEditingBillItemDraft(null);
+};
+
+const handleDeleteCreditNoteItem = (index: number) => {
+    setCreditNoteItems(previous =>
+        previous.filter((_, itemIndex) => itemIndex !== index),
+    );
+
+    if (creditNoteEditingBillItemIndex === index) {
+        setCreditNoteEditingBillItemIndex(null);
+        setCreditNoteEditingBillItemDraft(null);
+    }
+};
+
     const eventID = event.eventID ?? event.id ?? "";
 
     useEffect(() => {
@@ -430,6 +713,26 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         [selectedEstimate],
     );
 
+
+const creditNoteSelectedEstimate = useMemo(() => {
+    const index = estimates.findIndex(
+        (estimate, i) =>
+            (estimate.id ?? estimate.versionTitle ?? String(i)) ===
+            creditNoteSelectedEstimateKey,
+    );
+
+    return index >= 0 ? estimates[index] : undefined;
+}, [estimates, creditNoteSelectedEstimateKey]);
+
+const creditNoteSelectedEstimateItems = useMemo(
+    () =>
+        creditNoteSelectedEstimate
+            ? flattenEstimateItems(creditNoteSelectedEstimate)
+            : [],
+    [creditNoteSelectedEstimate],
+);
+
+
     // const billItems = useMemo(
     //     () =>
     //         pickItemsFromEstimate
@@ -444,7 +747,6 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         () => clientBills.find(bill => bill.id === selectedBillId) ?? null,
         [clientBills, selectedBillId],
     );
-
     useEffect(() => {
         if (!editing || !existingBill) return;
 
@@ -454,6 +756,17 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
 
         setEditedClientDetails(previous => ({
             ...previous,
+          // Client Master details
+        clientName: client?.name ?? existingBill.clientName ?? previous.clientName,
+        gst: client?.gst ?? existingBill.gstin ?? previous.gst,
+        pan: client?.pan ?? existingBill.pan ?? previous.pan,
+        contact: client?.poc ?? existingBill.contact ?? previous.contact,
+        phone: client?.phone ?? existingBill.phone ?? previous.phone,
+        billingAddress:
+            client?.address ??
+            existingBill.billAddress ??
+            previous.billingAddress,
+ // Restore GST details
             state: savedState?.value ?? previous.state,
             stateCode: savedStateCode || previous.stateCode,
 
@@ -464,13 +777,104 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
                 "REGULAR",
 
             isSez: existingBill.isSez ?? client?.isSez ?? previous.isSez,
-
+ // Restore company bank details
             bankName: existingBill.bankName ?? "",
             accountNumber: existingBill.accountNumber ?? "",
             ifscCode: existingBill.ifscCode ?? "",
             branch: existingBill.branch ?? "",
         }));
     }, [existingBill, editing, client]);
+
+
+
+useEffect(() => {
+    if (!isCreditNoteOpen || !existingBill) return;
+
+    const billToUse = savedCreditNoteBill ?? existingBill;
+    const sourceBill = parseCreditNote(billToUse.creditNote) ?? billToUse;
+
+    const stateFromCode = indianStates.find(
+        item => item.code === String(sourceBill.stateCode ?? "")
+    )?.value;
+
+    setCreditNoteClientDetails({
+        ...editedClientDetails,
+
+        // Restore Credit Note's own client details first.
+        clientName:
+            sourceBill.clientName ?? editedClientDetails.clientName,
+
+        gst:
+             sourceBill.gstn ??
+    sourceBill.gstin ??
+    editedClientDetails.gst,
+
+        pan:
+            sourceBill.pan ?? editedClientDetails.pan,
+
+        contact:
+            sourceBill.contact ?? editedClientDetails.contact,
+
+        phone:
+            sourceBill.phone ?? editedClientDetails.phone,
+
+        billingAddress:
+            sourceBill.billingAddress ??
+            sourceBill.billAddress ??
+            editedClientDetails.billingAddress,
+
+        // Restore state and GST customer category.
+        state:
+            stateFromCode ??
+            sourceBill.state ??
+            editedClientDetails.state ??
+            "",
+
+        stateCode: String(
+            sourceBill.stateCode ?? editedClientDetails.stateCode ?? ""
+        ),
+
+        customerType:
+            sourceBill.customerType ??
+            editedClientDetails.customerType ??
+            "REGULAR",
+
+        isSez: sourceBill.isSez ?? editedClientDetails.isSez,
+
+        // Restore bank details.
+        bankName:
+            sourceBill.bankName ||
+            editedClientDetails.bankName ||
+            companyConfig?.bankName ||
+            "",
+
+        accountNumber:
+            sourceBill.accountNumber ||
+            editedClientDetails.accountNumber ||
+            companyConfig?.bankAccountNumber ||
+            "",
+
+        ifscCode:
+            sourceBill.ifscCode ||
+            editedClientDetails.ifscCode ||
+            companyConfig?.bankIfscCode ||
+            "",
+
+        branch:
+            sourceBill.branch ||
+            editedClientDetails.branch ||
+            companyConfig?.branch ||
+            "",
+    });
+}, [
+    isCreditNoteOpen,
+    existingBill,
+    editedClientDetails,
+    savedCreditNoteBill,
+]);
+
+
+
     useEffect(() => {
         const fetchCompanyConfig = async () => {
             try {
@@ -509,6 +913,135 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             })),
         );
     }, [existingBill, editing]);
+
+    
+
+
+useEffect(() => {
+    if (!isCreditNoteOpen || !existingBill) return;
+
+    const billToUse = savedCreditNoteBill ?? existingBill;
+    const sourceBill = parseCreditNote(billToUse.creditNote) ?? billToUse;
+    const originalItems: BillItemRow[] = (sourceBill.items ?? []).map(item => ({
+        name: item.item ?? "",
+        details: item.description ?? "",
+        itemType: item.itemType ?? "SAC",
+        sacHsnCode: item.sacHsnCode ?? "",
+        reverseChargeApplicable: item.reverseChargeApplicable ?? false,
+        quantity: item.quantity ?? 0,
+        days: item.days ?? 1,
+        unit: item.unit ?? "nos",
+        rate: item.pricePerItem ?? 0,
+        amount: item.finalAmt ?? 0,
+        vendor: item.vendor ?? "",
+    }));
+
+    setCreditNoteItems(originalItems);
+
+    const itemTotal = originalItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
+
+    const discount = Number(sourceBill.discount) || 0;
+    const advance = Number(sourceBill.advance) || 0;
+
+    const taxableAmount = Math.max(0, itemTotal - discount);
+
+   // Restore GST percentages from the GST amounts returned by the backend.
+const savedCgstSgst = Number(sourceBill.scgst) || 0;
+const savedIgst = Number(sourceBill.isgst) || 0;
+
+const hasSavedGstAmounts = savedCgstSgst > 0 || savedIgst > 0;
+
+    setCreditNoteBreakUpValues(previous => {
+        let updatedValues = {
+            ...previous,
+            itemTotal,
+            discount,
+            taxableAmount,
+            advance,
+        };
+
+        if (hasSavedGstAmounts && taxableAmount > 0) {
+    const cgstAmount = savedCgstSgst / 2;
+    const sgstAmount = savedCgstSgst / 2;
+
+    updatedValues = {
+        ...updatedValues,
+        cgstPercent: (cgstAmount / taxableAmount) * 100,
+        sgstPercent: (sgstAmount / taxableAmount) * 100,
+        igstPercent: (savedIgst / taxableAmount) * 100,
+    };
+} else if (!creditNoteHasTaxSelection || creditNoteIsSez) {
+            // No tax selection or SEZ: default GST percentages to zero.
+            updatedValues = {
+                ...updatedValues,
+                cgstPercent: 0,
+                sgstPercent: 0,
+                igstPercent: 0,
+            };
+        } else if (creditNoteIsIntraState) {
+            // Same state: CGST 9% + SGST 9%.
+            updatedValues = {
+                ...updatedValues,
+                cgstPercent: 9,
+                sgstPercent: 9,
+                igstPercent: 0,
+            };
+        } else {
+            // Different state: IGST 18%.
+            updatedValues = {
+                ...updatedValues,
+                cgstPercent: 0,
+                sgstPercent: 0,
+                igstPercent: 18,
+            };
+        }
+        return recalculateCreditNote(updatedValues, taxableAmount);
+    });
+
+    // Restore payment details.
+    setCreditNoteReceivedInput(
+        sourceBill.billRecivedFromClient ?? 0,
+    );
+
+    setCreditNoteTdsReceivedInput(
+        sourceBill.tdsPaidByClient ?? 0,
+    );
+}, [
+    isCreditNoteOpen,
+    existingBill,
+    savedCreditNoteBill,
+   
+]);
+
+
+
+useEffect(() => {
+    if (!isCreditNoteOpen) return;
+
+    const itemTotal = creditNoteItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
+
+    setCreditNoteBreakUpValues(previous => {
+        const taxableAmount = Math.max(
+            0,
+            itemTotal - (Number(previous.discount) || 0),
+        );
+
+        return recalculateCreditNote(
+            {
+                ...previous,
+                itemTotal,
+            },
+            taxableAmount,
+        );
+    });
+}, [creditNoteItems, isCreditNoteOpen]);
+
 
     useEffect(() => {
         if (!editing || !existingBill) return;
@@ -617,11 +1150,32 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         existingBill?.tdsPaidByClient ?? 0,
     );
 
+const [creditNoteReceivedInput, setCreditNoteReceivedInput] =
+    useState<string | number>(0);
+
+const [creditNoteTdsReceivedInput, setCreditNoteTdsReceivedInput] =
+    useState<string | number>(0);
+
+useEffect(() => {
+    if (!isCreditNoteOpen) return;
+
+    setCreditNoteBreakUpValues(previous =>
+        recalculateCreditNote(
+            previous,
+            previous.taxableAmount,
+        ),
+    );
+}, [
+    creditNoteReceivedInput,
+    creditNoteTdsReceivedInput,
+    isCreditNoteOpen,
+]);
+
     const [selectedStatus, setSelectedStatus] = useState<BillStatus>("PENDING");
 
-    useEffect(() => {
-        setSelectedStatus(normalizeBillStatus(existingBill?.status) ?? "PENDING");
-    }, [existingBill]);
+   useEffect(() => {
+     setSelectedStatus(normalizeBillStatus(existingBill?.status) ?? "PENDING");
+}, [existingBill]);
 
     const totalsRows = useMemo<BillTotalRow[]>(
         () => [
@@ -927,6 +1481,288 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         ],
     );
 
+
+const creditNoteDocumentConfig = useMemo<BillDocumentConfig>(
+    () => ({
+        title: "Credit Note",
+        logo: companyConfig?.logo ?? "",
+        subtitle: event.title ?? event.client ?? "",
+
+        billNumber:
+            creditNoteDocumentDetails.creditNoteNumber || "",
+
+        billDate:
+            formatShortDate(
+                creditNoteDocumentDetails.creditNoteDate,
+            ) || creditNoteDocumentDetails.creditNoteDate,
+
+        meta: [
+            {
+                label: "Client",
+                value:
+                    creditNoteClientDetails.clientName ||
+                    client?.name ||
+                    event.client ||
+                    "—",
+            },
+            {
+                label: "Credit Note Number",
+                value:
+                    creditNoteDocumentDetails.creditNoteNumber || "—",
+            },
+            {
+                label: "Credit Note Date",
+                value:
+                    formatShortDate(
+                        creditNoteDocumentDetails.creditNoteDate,
+                    ) || "—",
+            },
+            {
+                label: "Reason",
+                value:
+                    creditNoteDocumentDetails.creditNoteReason || "—",
+            },
+            {
+                label: "Billing Address",
+                value:
+                    creditNoteClientDetails.billingAddress ||
+                    client?.address ||
+                    event.billingAddress ||
+                    "—",
+            },
+            {
+                label: "GSTIN",
+                value:
+                    creditNoteClientDetails.gst ||
+                    client?.gst ||
+                    "—",
+            },
+            {
+                label: "PAN",
+                value:
+                    creditNoteClientDetails.pan ||
+                    client?.pan ||
+                    event.pan ||
+                    "—",
+            },
+            {
+                label: "Event",
+                value: event.title ?? "—",
+            },
+            {
+                label: "Event ID",
+                value: eventID || "—",
+            },
+            {
+                label: "Event Date",
+                value:
+                    formatShortDate(event.eventStartDate) || "—",
+            },
+            {
+                label: "Venue",
+                value: event.venue ?? event.location ?? "—",
+            },
+        ],
+
+        issuer: {
+            companyName: companyConfig?.companyName ?? "",
+            address: companyConfig?.address ?? "",
+            phone: companyConfig?.phone ?? "",
+            email: "",
+            gstin: companyConfig?.gstin ?? "",
+            pan: companyConfig?.pan ?? "",
+            state: "Kerala",
+        },
+
+        billTo: {
+            name:
+                creditNoteClientDetails.clientName ||
+                client?.name ||
+                event.client ||
+                "",
+            gstin:
+                creditNoteClientDetails.gst ||
+                client?.gst ||
+                "",
+            pan:
+                creditNoteClientDetails.pan ||
+                client?.pan ||
+                event.pan ||
+                "",
+            address:
+                creditNoteClientDetails.billingAddress ||
+                client?.address ||
+                event.billingAddress ||
+                "",
+        },
+
+        invoiceDetails: {
+    invoiceNumber: existingBill?.billNo || "",
+    invoiceDate:
+        formatShortDate(existingBill?.billDate) ||
+        existingBill?.billDate ||
+        "",
+            dateOfSupply:
+                formatShortDate(event.eventStartDate) || "—",
+            reverseCharge: creditNoteItems.some(
+                item => item.reverseChargeApplicable === true,
+            ),
+            placeOfSupply:
+                event.location || event.venue || "—",
+            state: creditNoteClientDetails.state ?? "",
+            stateCode: creditNoteClientDetails.stateCode ?? "",
+            sez: creditNoteClientDetails.isSez ? "Yes" : "No",
+        },
+
+        footer: {
+            bankName:
+                creditNoteClientDetails.bankName ||
+                companyConfig?.bankName ||
+                "",
+            accountName: "",
+            accountNumber:
+                creditNoteClientDetails.accountNumber ||
+                companyConfig?.bankAccountNumber ||
+                "",
+            ifsc:
+                creditNoteClientDetails.ifscCode ||
+                companyConfig?.bankIfscCode ||
+                "",
+            branch:
+                creditNoteClientDetails.branch ||
+                companyConfig?.branch ||
+                "",
+            termsAndConditions: [],
+            authorizedSignatory: "",
+            commonSealText: "",
+            sealImage: companyConfig?.seal ?? "",
+            signatureImage: companyConfig?.signature ?? "",
+        },
+
+        items: creditNoteItems.map(item => ({
+            name: item.name,
+            details: item.details ?? "",
+            itemType: item.itemType ?? "SAC",
+            sacHsnCode: item.sacHsnCode ?? "",
+            reverseChargeApplicable:
+                item.reverseChargeApplicable ?? false,
+            quantity: item.quantity,
+            days: item.days ?? 1,
+            unit: item.unit ?? "nos",
+            rate: item.rate,
+            amount: item.amount,
+            discount: item.discount ?? 0,
+            taxableValue: item.taxableValue ?? item.amount,
+            igstRate: item.igstRate ?? 0,
+            igstAmount: item.igstAmount ?? 0,
+            cgstRate: item.cgstRate ?? 0,
+            cgstAmount: item.cgstAmount ?? 0,
+            sgstRate: item.sgstRate ?? 0,
+            sgstAmount: item.sgstAmount ?? 0,
+            total: item.total ?? item.amount,
+        })),
+
+        summary: [
+            billSummaryRow(
+                "Item Total (Before Tax)",
+                creditNoteBreakUpValues.itemTotal,
+                "subtotal",
+            ),
+
+            billSummaryRow(
+                "Discount",
+                creditNoteBreakUpValues.discount,
+                "deduction",
+            ),
+
+            billSummaryRow(
+                "Taxable Amount",
+                creditNoteBreakUpValues.taxableAmount,
+                "subtotal",
+            ),
+
+            ...(creditNoteBreakUpValues.igstAmount > 0
+                ? [
+                      billSummaryRow(
+                          `Add: IGST (${Number(
+                              creditNoteBreakUpValues.igstPercent.toFixed(2),
+                          )}%)`,
+                          creditNoteBreakUpValues.igstAmount,
+                          "tax",
+                      ),
+                  ]
+                : []),
+
+            ...(creditNoteBreakUpValues.cgstAmount > 0
+                ? [
+                      billSummaryRow(
+                          `Add: CGST (${Number(
+                              creditNoteBreakUpValues.cgstPercent.toFixed(2),
+                          )}%)`,
+                          creditNoteBreakUpValues.cgstAmount,
+                          "tax",
+                      ),
+                  ]
+                : []),
+
+            ...(creditNoteBreakUpValues.sgstAmount > 0
+                ? [
+                      billSummaryRow(
+                          `Add: SGST (${Number(
+                              creditNoteBreakUpValues.sgstPercent.toFixed(2),
+                          )}%)`,
+                          creditNoteBreakUpValues.sgstAmount,
+                          "tax",
+                      ),
+                  ]
+                : []),
+
+            billSummaryRow(
+                "Total Tax Amount",
+                creditNoteBreakUpValues.gstAmount,
+                "tax",
+            ),
+
+            billSummaryRow(
+                "Total Amount After Tax",
+                creditNoteBreakUpValues.finalAmount,
+                "total",
+            ),
+
+            billSummaryRow(
+                "Advance",
+                creditNoteBreakUpValues.advance,
+                "deduction",
+            ),
+
+            billSummaryRow(
+                "Outstanding Balance",
+                creditNoteBreakUpValues.outstanding,
+                "total",
+            ),
+        ],
+
+        totalAmount: creditNoteBreakUpValues.finalAmount,
+
+        filenameBase: `CreditNote_${toFilenameFragment(
+            event.title ?? "event",
+        )}_${toFilenameFragment(
+            creditNoteDocumentDetails.creditNoteNumber || "credit-note",
+        )}`,
+    }),
+    [
+        companyConfig,
+        event,
+        eventID,
+        client,
+        creditNoteClientDetails,
+        creditNoteDocumentDetails,
+        creditNoteItems,
+        creditNoteBreakUpValues,
+    ],
+);
+
+
     const handleOpenEstimatePicker = () => {
         setDraftEstimateItemIndexes(selectedEstimateItemIndexes);
         setDraftAdditionalItems(
@@ -1126,6 +1962,29 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
 
     const createBillIsIntraState = createBillIsSameState && !createBillIsSez;
 
+    //credit bill logic(cgst,sgst and igst)
+
+const creditNoteHasTaxSelection =
+    Boolean(creditNoteClientDetails.stateCode) &&
+    Boolean(creditNoteClientDetails.customerType);
+
+const companyStateCode = String(companyConfig?.stateCode ?? "");
+
+const creditNoteIsSameState =
+    Boolean(companyStateCode) &&
+    creditNoteClientDetails.stateCode === companyStateCode;
+
+const creditNoteIsSez =
+    creditNoteClientDetails.customerType === "SEZ_UNIT" ||
+    creditNoteClientDetails.customerType === "SEZ_DEVELOPER";
+
+const creditNoteIsIntraState =
+    creditNoteHasTaxSelection &&
+    creditNoteIsSameState &&
+    !creditNoteIsSez;
+
+
+
     const hasCreateBillTaxSelection =
         Boolean(editedClientDetails.stateCode) && Boolean(editedClientDetails.customerType);
 
@@ -1166,6 +2025,145 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             outstanding,
         };
     };
+
+
+
+
+
+
+const recalculateCreditNote = (
+    values: typeof billBreakUpValues,
+    taxableAmount: number,
+    taxContext?: {
+        hasTaxSelection: boolean;
+        isSez: boolean;
+        isIntraState: boolean;
+    },
+) => {
+    const taxable = Math.max(0, Number(taxableAmount) || 0);
+
+    const hasTaxSelection =
+        taxContext?.hasTaxSelection ?? creditNoteHasTaxSelection;
+    const isSez = taxContext?.isSez ?? creditNoteIsSez;
+    const isIntraState =
+        taxContext?.isIntraState ?? creditNoteIsIntraState;
+
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+
+    if (hasTaxSelection) {
+        if (isSez) {
+            igstAmount = (taxable * values.igstPercent) / 100;
+        } else if (isIntraState) {
+            cgstAmount = (taxable * values.cgstPercent) / 100;
+            sgstAmount = (taxable * values.sgstPercent) / 100;
+        } else {
+            igstAmount = (taxable * values.igstPercent) / 100;
+        }
+    }
+
+    const gstAmount = cgstAmount + sgstAmount + igstAmount;
+    const finalAmount = taxable + gstAmount;
+    const advance = Number(values.advance) || 0;
+    const amountReceived = Number(creditNoteReceivedInput) || 0;
+    const tdsReceived = Number(creditNoteTdsReceivedInput) || 0;
+
+    const outstanding = Math.max(
+        0,
+        finalAmount - advance - amountReceived - tdsReceived,
+    );
+
+    return {
+        ...values,
+        taxableAmount: taxable,
+        cgstAmount,
+        sgstAmount,
+        igstAmount,
+        gstAmount,
+        finalAmount,
+        balance: outstanding,
+        outstanding,
+    };
+};
+
+
+
+
+// useEffect(() => {
+//     if (!isCreditNoteOpen || !existingBill) return;
+
+//     const billToUse = savedCreditNoteBill ?? existingBill;
+//     const sourceBill = parseCreditNote(billToUse.creditNote) ?? billToUse;
+
+//     const sourceItemTotal = (sourceBill.items ?? []).reduce(
+//         (sum, item) => sum + (Number(item.finalAmt) || 0),
+//         0,
+//     );
+
+//     const discount = Number(sourceBill.discount) || 0;
+
+//     const taxableAmount = Number(
+//         sourceBill.billAmt ?? Math.max(0, sourceItemTotal - discount),
+//     );
+
+//     const savedCgstSgst = Number(sourceBill.scgst) || 0;
+//     const savedIgst = Number(sourceBill.isgst) || 0;
+
+//     const hasSavedGstAmounts =
+//         savedCgstSgst > 0 || savedIgst > 0;
+
+//     setCreditNoteBreakUpValues(previous => {
+//         let updatedValues = {
+//             ...previous,
+//             taxableAmount,
+//         };
+
+//         if (hasSavedGstAmounts && taxableAmount > 0) {
+//             updatedValues = {
+//                 ...updatedValues,
+//                 cgstPercent: ((savedCgstSgst / 2) / taxableAmount) * 100,
+//                 sgstPercent: ((savedCgstSgst / 2) / taxableAmount) * 100,
+//                 igstPercent: (savedIgst / taxableAmount) * 100,
+//             };
+//         } else if (!creditNoteHasTaxSelection || creditNoteIsSez) {
+//             updatedValues = {
+//                 ...updatedValues,
+//                 cgstPercent: 0,
+//                 sgstPercent: 0,
+//                 igstPercent: 0,
+//             };
+//         } else if (creditNoteIsIntraState) {
+//             updatedValues = {
+//                 ...updatedValues,
+//                 cgstPercent: 9,
+//                 sgstPercent: 9,
+//                 igstPercent: 0,
+//             };
+//         } else {
+//             updatedValues = {
+//                 ...updatedValues,
+//                 cgstPercent: 0,
+//                 sgstPercent: 0,
+//                 igstPercent: 18,
+//             };
+//         }
+
+//         return recalculateCreditNote(updatedValues, taxableAmount);
+//     });
+// }, [
+//     isCreditNoteOpen,
+//     existingBill,
+//     savedCreditNoteBill,
+//     creditNoteHasTaxSelection,
+//     creditNoteIsSez,
+//     creditNoteIsIntraState,
+// ]);
+
+
+
+
+
 
     // Update the default GST rates when the client's state or SEZ status changes.
 
@@ -1214,21 +2212,31 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         companyConfig?.stateCode,
         existingBill,
     ]);
-    // Update Item Total when bill items change.
-    useEffect(() => {
-        if (existingBill) return;
+   
+  
+// Update Item Total when bill items change.
+useEffect(() => {
+    const itemTotal = previewItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
 
-        const itemTotal = previewItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    setBillBreakUpValues(previous => {
+        const updated = {
+            ...previous,
+            itemTotal,
+        };
 
-        setBillBreakUpValues(previous => {
-            const updated = {
-                ...previous,
-                itemTotal,
-            };
-
-            return recalculateCreateBill(updated, Math.max(0, itemTotal - updated.discount));
-        });
-    }, [previewItems, existingBill]);
+        return recalculateCreateBill(
+            updated,
+            Math.max(0, itemTotal - updated.discount),
+        );
+    });
+}, [
+    previewItems,
+    hasCreateBillTaxSelection,
+    createBillIsIntraState,
+]);
 
     const handleBillBreakUpChange = (field: keyof typeof billBreakUpValues, value: string) => {
         const amount = Number(value) || 0;
@@ -1448,6 +2456,123 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         });
     };
 
+
+const handleCreditNoteBreakUpChange = (
+    field: keyof typeof creditNoteBreakUpValues,
+    value: string,
+) => {
+    const amount = Number(value) || 0;
+
+    setCreditNoteBreakUpValues(previous => {
+        const next = { ...previous };
+
+        switch (field) {
+            case "itemTotal":
+                next.itemTotal = amount;
+                return recalculateCreditNote(
+                    next,
+                    amount - next.discount,
+                );
+
+            case "discount":
+                next.discount = amount;
+                return recalculateCreditNote(
+                    next,
+                    next.itemTotal - amount,
+                );
+
+            case "taxableAmount":
+                next.discount = next.itemTotal - amount;
+                return recalculateCreditNote(next, amount);
+
+            case "cgstPercent":
+            case "sgstPercent":
+            case "igstPercent":
+                next[field] = amount;
+                return recalculateCreditNote(next, next.taxableAmount);
+
+            case "cgstAmount":
+            case "sgstAmount":
+            case "igstAmount": {
+                const percentField =
+                    field === "cgstAmount"
+                        ? "cgstPercent"
+                        : field === "sgstAmount"
+                          ? "sgstPercent"
+                          : "igstPercent";
+
+                next[percentField] =
+                    next.taxableAmount > 0
+                        ? (amount / next.taxableAmount) * 100
+                        : 0;
+
+                return recalculateCreditNote(next, next.taxableAmount);
+            }
+
+            case "gstAmount": {
+                if (creditNoteIsIntraState) {
+                    next.cgstPercent =
+                        next.taxableAmount > 0
+                            ? (amount / 2 / next.taxableAmount) * 100
+                            : 0;
+                    next.sgstPercent = next.cgstPercent;
+                } else {
+                    next.igstPercent =
+                        next.taxableAmount > 0
+                            ? (amount / next.taxableAmount) * 100
+                            : 0;
+                }
+
+                return recalculateCreditNote(next, next.taxableAmount);
+            }
+
+            case "finalAmount": {
+                const newGST = Math.max(0, amount - next.taxableAmount);
+
+                if (creditNoteIsIntraState) {
+                    next.cgstPercent =
+                        next.taxableAmount > 0
+                            ? (newGST / 2 / next.taxableAmount) * 100
+                            : 0;
+                    next.sgstPercent = next.cgstPercent;
+                } else {
+                    next.igstPercent =
+                        next.taxableAmount > 0
+                            ? (newGST / next.taxableAmount) * 100
+                            : 0;
+                }
+
+                return recalculateCreditNote(next, next.taxableAmount);
+            }
+
+            case "advance":
+                next.advance = amount;
+                return recalculateCreditNote(next, next.taxableAmount);
+
+            case "outstanding":
+            case "balance":
+                next.advance = Math.max(0, next.finalAmount - amount);
+                next.balance = amount;
+                next.outstanding = amount;
+                return next;
+
+            default:
+                return next;
+        }
+    });
+};
+
+useEffect(() => {
+    const itemTotal = creditNoteItems.reduce(
+        (sum, item) => sum + (Number(item.amount) || 0),
+        0,
+    );
+
+    handleCreditNoteBreakUpChange(
+        "itemTotal",
+        String(itemTotal),
+    );
+}, [creditNoteItems]);
     const billBreakUp = billBreakUpValues;
 
     const creatingOutstanding = Math.max(
@@ -1544,6 +2669,89 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             highlight: true,
         },
     ];
+
+const creditNoteBreakUpRows: {
+    label: string;
+    value: number;
+    key: keyof typeof creditNoteBreakUpValues;
+    highlight?: boolean;
+}[] = [
+    {
+        label: "Item Total",
+        value: creditNoteBreakUpValues.itemTotal,
+        key: "itemTotal",
+    },
+    {
+        label: "Discount",
+        value: creditNoteBreakUpValues.discount,
+        key: "discount",
+    },
+    {
+        label: "Taxable Amount",
+        value: creditNoteBreakUpValues.taxableAmount,
+        key: "taxableAmount",
+    },
+
+    ...(creditNoteIsIntraState
+        ? [
+              {
+                  label: "CGST (%)",
+                  value: creditNoteBreakUpValues.cgstPercent,
+                  key: "cgstPercent" as const,
+              },
+              {
+                  label: "CGST Amount",
+                  value: creditNoteBreakUpValues.cgstAmount,
+                  key: "cgstAmount" as const,
+              },
+              {
+                  label: "SGST (%)",
+                  value: creditNoteBreakUpValues.sgstPercent,
+                  key: "sgstPercent" as const,
+              },
+              {
+                  label: "SGST Amount",
+                  value: creditNoteBreakUpValues.sgstAmount,
+                  key: "sgstAmount" as const,
+              },
+          ]
+        : [
+              {
+                  label: "IGST (%)",
+                  value: creditNoteBreakUpValues.igstPercent,
+                  key: "igstPercent" as const,
+              },
+              {
+                  label: "IGST Amount",
+                  value: creditNoteBreakUpValues.igstAmount,
+                  key: "igstAmount" as const,
+              },
+          ]),
+
+    {
+        label: "Total GST",
+        value: creditNoteBreakUpValues.gstAmount,
+        key: "gstAmount",
+    },
+    {
+        label: "Final Amount",
+        value: creditNoteBreakUpValues.finalAmount,
+        key: "finalAmount",
+        highlight: true,
+    },
+    {
+        label: "Advance",
+        value: creditNoteBreakUpValues.advance,
+        key: "advance",
+    },
+    {
+        label: "Outstanding Balance",
+        value: creditNoteBreakUpValues.outstanding,
+        key: "outstanding",
+        highlight: true,
+    },
+];
+
     const isSameState =
         Boolean(companyConfig?.stateCode) &&
         editedClientDetails.stateCode === String(companyConfig?.stateCode ?? "");
@@ -1688,6 +2896,152 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
         setEstimatePickerOpen(false);
     };
 
+const handleOpenCreditNoteEstimatePicker = () => {
+    setCreditNoteDraftEstimateItemIndexes(
+        creditNoteSelectedEstimateItemIndexesByKey[
+            creditNoteSelectedEstimateKey
+        ] ?? [],
+    );
+
+    setCreditNoteDraftAdditionalItems(
+        creditNoteAdditionalItems.map(item => ({ ...item })),
+    );
+
+    setCreditNoteEstimatePickerOpen(true);
+};
+
+const handleToggleCreditNoteEstimateItem = (index: number) => {
+    setCreditNoteDraftEstimateItemIndexes(previous =>
+        previous.includes(index)
+            ? previous.filter(itemIndex => itemIndex !== index)
+            : [...previous, index],
+    );
+};
+
+const handleAddCreditNoteManualItem = () => {
+    setCreditNoteDraftAdditionalItems(previous => [
+        ...previous,
+        {
+            name: "",
+            details: "",
+            itemType: "SAC",
+            sacHsnCode: "",
+            quantity: 1,
+            days: 1,
+            unit: "nos",
+            rate: 0,
+            amount: 0,
+        },
+    ]);
+};
+
+const handleUpdateCreditNoteManualItem = (
+    index: number,
+    field: string,
+    value: string,
+) => {
+    setCreditNoteDraftAdditionalItems(previous =>
+        previous.map((item, itemIndex) => {
+            if (itemIndex !== index) return item;
+
+            const updatedItem = {
+                ...item,
+                [field]:
+                    field === "quantity" ||
+                    field === "days" ||
+                    field === "rate"
+                        ? Number(value) || 0
+                        : value,
+            };
+
+            return {
+                ...updatedItem,
+                amount:
+                    updatedItem.quantity *
+                    updatedItem.days *
+                    updatedItem.rate,
+            };
+        }),
+    );
+};
+
+const handleRemoveCreditNoteManualItem = (index: number) => {
+    setCreditNoteDraftAdditionalItems(previous =>
+        previous.filter((_, itemIndex) => itemIndex !== index),
+    );
+};
+
+const handleConfirmCreditNoteEstimateSelection = () => {
+    const validManualItems = creditNoteDraftAdditionalItems.filter(
+        item => item.name.trim() !== "",
+    );
+
+    if (
+        creditNoteDraftEstimateItemIndexes.length === 0 &&
+        validManualItems.length === 0
+    ) {
+        return;
+    }
+
+   const previouslySelectedIndexes =
+    creditNoteSelectedEstimateItemIndexesByKey[
+        creditNoteSelectedEstimateKey
+    ] ?? [];
+
+const newlySelectedIndexes =
+    creditNoteDraftEstimateItemIndexes.filter(
+        index => !previouslySelectedIndexes.includes(index),
+    );
+
+setCreditNoteSelectedEstimateItemIndexesByKey(previous => ({
+    ...previous,
+    [creditNoteSelectedEstimateKey]:
+        creditNoteDraftEstimateItemIndexes,
+}));
+
+    const selectedItems: BillItemRow[] = newlySelectedIndexes
+        .map(index => creditNoteSelectedEstimateItems[index])
+        .filter(Boolean)
+        .map(line => ({
+            name: getEstimateItemName(line),
+            details: getEstimateItemDetails(line),
+            itemType: "SAC" as const,
+            sacHsnCode: "",
+            quantity: line.quantity ?? 0,
+            days: line.days ?? 1,
+            unit: getEstimateItemUnit(line),
+            rate: getEstimateItemRate(line),
+            amount: getEstimateItemAmount(line),
+            vendor: line.vendor ?? "",
+        }));
+
+    const manualItems = validManualItems.map(item => ({
+    name: item.name,
+    details: item.details ?? "",
+    itemType: item.itemType ?? "SAC",
+    sacHsnCode: item.sacHsnCode ?? "",
+    quantity: item.quantity,
+    days: item.days,
+    unit: item.unit ?? "nos",
+    rate: item.rate,
+    amount: item.quantity * item.days * item.rate,
+}));
+
+    const newManualItems = manualItems.slice(
+        creditNoteAdditionalItems.length,
+    );
+
+    setCreditNoteAdditionalItems(manualItems);
+
+    setCreditNoteItems(previous => [
+        ...previous,
+        ...selectedItems,
+        ...newManualItems,
+    ]);
+
+    setCreditNoteEstimatePickerOpen(false);
+};
+
     const handleConfirm = async (values: ClientBillFormValues) => {
         // 1. Update Client Master details first
         if (client?.id) {
@@ -1710,6 +3064,7 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             };
 
             await updateClient(client.id, clientValues);
+            await refreshClient();
         }
 
         // 2. Keep your existing bill payload
@@ -1724,6 +3079,13 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             billDate: toLocalDateTime(values.billDate) ?? new Date().toISOString(),
             billAmt: billBreakUpValues.itemTotal,
             gst: billBreakUpValues.gstAmount,
+            // Client details saved with the bill
+clientName: editedClientDetails.clientName,
+gstin: editedClientDetails.gst,
+pan: editedClientDetails.pan,
+contact: editedClientDetails.contact,
+phone: editedClientDetails.phone,
+billAddress: editedClientDetails.billingAddress,
             stateCode: editedClientDetails.stateCode,
             customerType: editedClientDetails.customerType,
             isSez:
@@ -1743,6 +3105,11 @@ const handleUpdateBillItem = (field: keyof BillItemRow, value: string | number) 
             profit: profitAndLoss.profit,
             netHand: profitAndLoss.netHand,
             status: editing && existingBill ? selectedStatus : "PENDING",
+            // Preserve existing Credit Note details during bill update
+creditNoteNumber: editing ? existingBill?.creditNoteNumber ?? null : null,
+creditNoteReason: editing ? existingBill?.creditNoteReason ?? null : null,
+creditNoteDate: editing ? existingBill?.creditNoteDate ?? null : null,
+creditNote: editing ? existingBill?.creditNote ?? null : null,
 // Company bank details saved separately for each bill
 bankName: editedClientDetails.bankName || companyConfig?.bankName || "",
 accountNumber:
@@ -1770,11 +3137,18 @@ branch: editedClientDetails.branch || companyConfig?.branch || "",
         };
 
         // 3. Save the bill
-        if (editing && existingBill) {
-            return onEdit(existingBill, body);
-        }
+      
+if (editing && existingBill) {
+    const latestBill = await fetchClientBill(existingBill.id!);
+    body.creditNoteNumber = latestBill.creditNoteNumber ?? null;
+    body.creditNoteReason = latestBill.creditNoteReason ?? null;
+    body.creditNoteDate = latestBill.creditNoteDate ?? null;
+    body.creditNote = latestBill.creditNote ?? null;
 
-        return onGenerate(body);
+    return onEdit(existingBill, body);
+}
+
+return onGenerate(body);
     };
 
     const handleSaveBill = async () => {
@@ -1875,10 +3249,26 @@ branch: editedClientDetails.branch || companyConfig?.branch || "",
                                                 )}
                                             </td>
                                             <td className="px-3 py-3">
-                                                <Badge variant="default">
-                                                    {bill.status || "UNPAID"}
-                                                </Badge>
-                                            </td>
+    {bill.status === "CREDIT_NOTE_ISSUED" ? (
+        <button
+            type="button"
+            className="cursor-pointer"
+            onClick={() => {
+                setSelectedBillId(bill.id ?? null);
+                setEditing(true);
+                setIsCreditNoteOpen(true);
+            }}
+        >
+            <Badge variant="default">
+                Credit Note Issued
+            </Badge>
+        </button>
+    ) : (
+        <Badge variant="default">
+            {bill.status || "UNPAID"}
+        </Badge>
+    )}
+</td>
                                             {/* listing page preview */}
                                             <td className="px-3 py-3">
                                                 <div className="flex justify-center gap-2">
@@ -1930,8 +3320,227 @@ branch: editedClientDetails.branch || companyConfig?.branch || "",
                 </section>
             )}
 
-            {showBillForm && (
-                <ClientBillFormComponent
+         {isCreditNoteOpen && existingBill && (
+    <CreditNoteForm
+        originalBill={savedCreditNoteBill ?? existingBill}
+       clientDetails={{
+    ...creditNoteClientDetails,
+    bankName:
+        creditNoteClientDetails.bankName ||
+        companyConfig?.bankName ||
+        "",
+    accountNumber:
+        creditNoteClientDetails.accountNumber ||
+        companyConfig?.bankAccountNumber ||
+        "",
+    ifscCode:
+        creditNoteClientDetails.ifscCode ||
+        companyConfig?.bankIfscCode ||
+        "",
+    branch:
+        creditNoteClientDetails.branch ||
+        companyConfig?.branch ||
+        "",
+}}
+       
+onClientDetailsChange={details => {
+    setCreditNoteClientDetails(previous => {
+        const nextDetails = {
+            ...previous,
+            ...details,
+        };
+
+        const hasTaxSelection =
+            Boolean(nextDetails.stateCode) &&
+            Boolean(nextDetails.customerType);
+
+        const isSez =
+            nextDetails.customerType === "SEZ_UNIT" ||
+            nextDetails.customerType === "SEZ_DEVELOPER";
+
+        const isSameState =
+            Boolean(companyStateCode) &&
+            String(nextDetails.stateCode) === companyStateCode;
+
+        const isIntraState =
+            hasTaxSelection && isSameState && !isSez;
+
+        const taxSelectionChanged =
+            ("stateCode" in details &&
+                String(details.stateCode) !== String(previous.stateCode)) ||
+            ("customerType" in details &&
+                details.customerType !== previous.customerType);
+
+        if (taxSelectionChanged) {
+            setCreditNoteBreakUpValues(current => {
+                const updated = {
+                    ...current,
+                    cgstPercent: 0,
+                    sgstPercent: 0,
+                    igstPercent: 0,
+                };
+
+                if (hasTaxSelection && isSez) {
+                    updated.igstPercent = 0;
+                } else if (isIntraState) {
+                    updated.cgstPercent = 9;
+                    updated.sgstPercent = 9;
+                } else if (hasTaxSelection) {
+                    updated.igstPercent = 18;
+                }
+
+                return recalculateCreditNote(
+                    updated,
+                    current.taxableAmount,
+                    {
+                        hasTaxSelection,
+                        isSez,
+                        isIntraState,
+                    },
+                );
+            });
+        }
+
+        return nextDetails;
+    });
+}}
+
+        items={creditNoteItems}
+                // Credit Note Estimate Picker
+        estimates={estimates}
+        creditNotePickItemsFromEstimate={creditNotePickItemsFromEstimate}
+        setCreditNotePickItemsFromEstimate={setCreditNotePickItemsFromEstimate}
+        creditNoteEstimatePickerOpen={creditNoteEstimatePickerOpen}
+        setCreditNoteEstimatePickerOpen={setCreditNoteEstimatePickerOpen}
+        creditNoteSelectedEstimateKey={creditNoteSelectedEstimateKey}
+        setCreditNoteSelectedEstimateKey={setCreditNoteSelectedEstimateKey}
+        creditNoteSelectedEstimateItems={creditNoteSelectedEstimateItems}
+        creditNoteDraftEstimateItemIndexes={creditNoteDraftEstimateItemIndexes}
+        handleOpenCreditNoteEstimatePicker={handleOpenCreditNoteEstimatePicker}
+        handleToggleCreditNoteEstimateItem={handleToggleCreditNoteEstimateItem}
+        handleAddCreditNoteManualItem={handleAddCreditNoteManualItem}
+        handleUpdateCreditNoteManualItem={handleUpdateCreditNoteManualItem}
+        handleRemoveCreditNoteManualItem={handleRemoveCreditNoteManualItem}
+        handleConfirmCreditNoteEstimateSelection={handleConfirmCreditNoteEstimateSelection}
+        creditNoteDraftAdditionalItems={creditNoteDraftAdditionalItems}
+        creditNoteAdditionalItems={creditNoteAdditionalItems}
+        breakUpValues={creditNoteBreakUpValues}
+        breakUpRows={creditNoteBreakUpRows}
+onBreakUpChange={handleCreditNoteBreakUpChange}
+        onAddItem={handleAddCreditNoteItem}
+        onEditItem={handleEditCreditNoteItem}
+        onUpdateItem={handleUpdateCreditNoteItem}
+        onUpdateItemCode={handleUpdateCreditNoteItemCode}
+        onSaveItem={handleSaveCreditNoteItem}
+        onCancelItem={handleCancelCreditNoteItem}
+        onDeleteItem={handleDeleteCreditNoteItem}
+        receivedInput={creditNoteReceivedInput}
+tdsReceivedInput={creditNoteTdsReceivedInput}
+onReceivedChange={setCreditNoteReceivedInput}
+onTdsReceivedChange={setCreditNoteTdsReceivedInput}
+        editingItemIndex={creditNoteEditingBillItemIndex}
+        editingItemDraft={creditNoteEditingBillItemDraft}
+        onBack={() => setIsCreditNoteOpen(false)}
+        onPreview={() => setCreditNotePreviewOpen(true)}
+        onSendToClient={() => setSendCreditNoteOpen(true)}
+      onCreditNoteDetailsChange={setCreditNoteDocumentDetails}
+        onSave={async creditNote => {
+    try {
+        if (!existingBill.id) {
+            throw new Error("Original bill ID is missing.");
+        }
+
+       const creditNoteDetails: ClientBill = {
+    ...creditNote,
+} as ClientBill;
+
+
+const payload: ClientBill = {
+    ...existingBill,
+    status: "CREDIT_NOTE_ISSUED",
+    creditNoteNumber: creditNoteDetails.creditNoteNumber,
+    creditNoteReason: creditNoteDetails.creditNoteReason,
+    creditNoteDate: creditNoteDetails.creditNoteDate,
+    creditNote: creditNoteDetails,
+};
+const response = await apiRequest(
+    API_ENDPOINTS.bills.client.list,
+    {
+        method: "POST",
+        body: JSON.stringify(payload),
+    },
+);
+
+
+       if (!response.ok) {
+    const errorText = await response.text();
+
+    console.error("CREDIT NOTE SAVE FAILED:", {
+        status: response.status,
+        response: errorText,
+        payload,
+    });
+
+    throw new Error(
+        errorText || "Failed to save Credit Note.",
+    );
+}
+
+        
+const savedBill = await response.json();
+
+const updatedBillWithCreditNote: ClientBill = {
+    ...savedBill,
+    status: "CREDIT_NOTE_ISSUED",
+    creditNote: payload.creditNote,
+};
+setSavedCreditNoteBill(updatedBillWithCreditNote);
+setSelectedStatus("CREDIT_NOTE_ISSUED");
+        alert("Credit Note saved successfully.");
+        setIsCreditNoteOpen(false);
+    } catch (error) {
+        console.error("Credit Note save failed:", error);
+        alert(
+            error instanceof Error
+                ? error.message
+                : "Failed to save Credit Note.",
+        );
+    }
+}}
+    />
+)}
+
+{isCreditNoteOpen && existingBill && (
+    <CreditNotePreviewModal
+        open={creditNotePreviewOpen}
+        config={documentConfig}
+        onClose={() => setCreditNotePreviewOpen(false)}
+        creditNote={{
+            ...creditNoteDocumentDetails,
+            ...creditNoteBreakUpValues,
+            items: creditNoteItems,
+        } as Partial<ClientBill>}
+        originalBill={existingBill}
+        clientDetails={{
+            clientName: creditNoteClientDetails.clientName,
+            gst: creditNoteClientDetails.gst,
+            pan: creditNoteClientDetails.pan,
+            billingAddress: creditNoteClientDetails.billingAddress,
+            state: creditNoteClientDetails.state,
+            stateCode: creditNoteClientDetails.stateCode,
+            bankName: creditNoteClientDetails.bankName,
+accountNumber: creditNoteClientDetails.accountNumber,
+ifscCode: creditNoteClientDetails.ifscCode,
+branch: creditNoteClientDetails.branch,
+        }}
+        items={creditNoteItems}
+        breakUpRows={creditNoteBreakUpRows}
+    />
+)}
+
+{showBillForm && !isCreditNoteOpen && (
+    <ClientBillFormComponent
+    formTitle={editing ? "Edit Client Bill" : "Create Client Bill"}
                     onBack={() => setShowBillForm(false)}
                     onClientDetailsChange={details => {
                         setEditedClientDetails(previous => ({
@@ -2449,6 +4058,10 @@ branch={editedClientDetails.branch || companyConfig?.branch || ""}
                                                                                 "cgstPercent",
                                                                                 "sgstPercent",
                                                                                 "igstPercent",
+                                                                                 "cgstAmount",
+                                                                                 "sgstAmount",
+                                                                                 "igstAmount",
+                                                                                  "gstAmount",
                                                                             ].includes(row.key)
                                                                           ? Number(
                                                                                 row.value.toFixed(
@@ -2522,19 +4135,105 @@ branch={editedClientDetails.branch || companyConfig?.branch || ""}
                                         <label className="text-xs font-medium text-muted-foreground">
                                             Bill Status
                                         </label>
-                                        <select
-                                            value={selectedStatus}
-                                            onChange={e =>
-                                                setSelectedStatus(e.target.value as BillStatus)
-                                            }
-                                            className="w-40 rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
-                                        >
-                                            {BILL_STATUSES.map(status => (
-                                                <option key={status} value={status}>
-                                                    {BILL_STATUS_LABELS[status]}
-                                                </option>
-                                            ))}
-                                        </select>
+                                       
+<select
+    value={selectedStatus}
+onChange={async e => {
+    const value = e.target.value;
+
+    if (value === "CREDIT_NOTE_ACTION") {
+        setSavedCreditNoteBill(existingBill);
+        setIsCreditNoteOpen(true);
+        return;
+    }
+
+    if (value === "CREDIT_NOTE_ISSUED") {
+        try {
+            if (!existingBill?.id) {
+                alert("Original bill ID is missing.");
+                return;
+            }
+
+            const latestBill = await fetchClientBill(existingBill.id);
+            if (!latestBill.creditNote) {
+                alert("Saved Credit Note details are not available.");
+                return;
+            }
+
+            setSavedCreditNoteBill(latestBill);
+            setSelectedStatus("CREDIT_NOTE_ISSUED");
+            setIsCreditNoteOpen(true);
+        } catch (error) {
+            console.error("Failed to load Credit Note:", error);
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to load Credit Note.",
+            );
+        }
+
+        return;
+    }
+
+    setSelectedStatus(value as BillStatus);
+}}
+    className="w-40 rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground"
+>
+{BILL_STATUSES
+    .filter(
+        status =>
+            status !== "CREDIT_NOTE_ISSUED" ||
+            existingBill?.status === "CREDIT_NOTE_ISSUED" ||
+            savedCreditNoteBill?.status === "CREDIT_NOTE_ISSUED"
+    )
+    .map(status => (
+        <option key={status} value={status}>
+            {BILL_STATUS_LABELS[status]}
+        </option>
+    ))}
+
+{existingBill?.status !== "CREDIT_NOTE_ISSUED" && (
+    <option value="CREDIT_NOTE_ACTION">
+        Credit Note
+    </option>
+)}
+</select>
+{(existingBill?.status === "CREDIT_NOTE_ISSUED" ||
+    savedCreditNoteBill?.status === "CREDIT_NOTE_ISSUED") && (
+    <button
+        type="button"
+        onClick={async () => {
+            try {
+                if (!existingBill?.id) {
+                    alert("Original bill ID is missing.");
+                    return;
+                }
+
+                const latestBill = await fetchClientBill(existingBill.id);
+
+                if (!latestBill.creditNote) {
+                    alert("Saved Credit Note details are not available.");
+                    return;
+                }
+
+                setSavedCreditNoteBill(latestBill);
+                setSelectedStatus("CREDIT_NOTE_ISSUED");
+                setIsCreditNoteOpen(true);
+            } catch (error) {
+                console.error("Failed to load Credit Note:", error);
+                alert(
+                    error instanceof Error
+                        ? error.message
+                        : "Failed to load Credit Note.",
+                );
+            }
+        }}
+        className="rounded-md bg-primary px-3 py-1.5 text-sm text-white"
+    >
+        View Credit Note
+    </button>
+)}
+
                                     </div>
 
                                     {/* Payment Summary Box */}
@@ -3029,6 +4728,34 @@ branch={editedClientDetails.branch || companyConfig?.branch || ""}
                 onSuccess={() => {}}
             />
 
+<ClientBillEmailPreviewModal
+    open={sendCreditNoteOpen}
+    onClose={() => setSendCreditNoteOpen(false)}
+    config={creditNoteDocumentConfig}
+    items={creditNoteItems}
+    clientEmail={client?.email ?? ""}
+    eventName={event.title ?? event.client ?? ""}
+    onSuccess={() => {}}
+    creditNote={{
+        ...creditNoteDocumentDetails,
+        ...creditNoteBreakUpValues,
+        items: creditNoteItems,
+    } as Partial<ClientBill>}
+    originalBill={existingBill}
+    creditNoteClientDetails={{
+        clientName: creditNoteClientDetails.clientName,
+        gst: creditNoteClientDetails.gst,
+        pan: creditNoteClientDetails.pan,
+        billingAddress: creditNoteClientDetails.billingAddress,
+        state: creditNoteClientDetails.state,
+        stateCode: creditNoteClientDetails.stateCode,
+        bankName: creditNoteClientDetails.bankName,
+        accountNumber: creditNoteClientDetails.accountNumber,
+        ifscCode: creditNoteClientDetails.ifscCode,
+        branch: creditNoteClientDetails.branch,
+    }}
+    creditNoteBreakUpRows={creditNoteBreakUpRows}
+/>
             <ClientBillConfirmModal
                 open={confirmOpen}
                 onClose={() => setConfirmOpen(false)}

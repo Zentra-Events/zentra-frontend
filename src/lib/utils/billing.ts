@@ -377,6 +377,15 @@ export interface BillableLine {
     finalAmt?: number | null;
         /** Whether reverse charge applies to this line item. */
     reverseChargeApplicable?: boolean | null;
+    inventoryID?: string | null;
+pickupDate?: string | null;
+returnDate?: string | null;
+poc?: string | null;
+deadlineDate?: string | null;
+itemStatus?: boolean | null;
+status?: string | null;
+estimateTitle?: string | null;
+vendorID?: string | null;
 }
 
 /**

@@ -38,6 +38,12 @@ export async function POST(request: NextRequest) {
         });
 
         const text = await res.text();
+        if (!res.ok) {
+    console.error("CLIENT BILL BACKEND ERROR:", {
+        status: res.status,
+        response: text,
+    });
+}
         const responseHeaders: Record<string, string> = {};
         const contentType = res.headers.get("content-type");
         if (contentType) responseHeaders["content-type"] = contentType;
