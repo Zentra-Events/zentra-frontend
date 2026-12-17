@@ -32,7 +32,7 @@ export function InfoRow({ icon, label, value, copyValue, isPhone, spanFull }: In
                 ) : (
                     <span className="inline-flex items-start text-sm font-medium text-foreground w-full">
                         <span className="break-words whitespace-pre-wrap">{value}</span>
-                        {copyValue && <CopyButton text={copyValue} label={label} />}
+                        {copyValue && <CopyButton text={copyValue} label={label} className="opacity-0 group-hover:opacity-100" />}
                     </span>
                 )}
             </div>

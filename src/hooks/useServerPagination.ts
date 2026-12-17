@@ -92,6 +92,12 @@ export function useServerPagination<T>({
         }
     }, []);
 
+    // Refetch is defined early so that the filter-signature effect (below)
+    // can reference it in its dependency array without a temporal dead zone.
+    const refetch = useCallback(() => {
+        setRefreshKey(key => key + 1);
+    }, []);
+
     const fetchItems = useCallback(
         async (nextPage: number) => {
             if (!enabled) return;
@@ -139,6 +145,9 @@ export function useServerPagination<T>({
     }, [debouncedSearch, enabled]);
 
     // Filter signature change -> reset to page 1 and refetch.
+    // Calling refetch() (via refreshKey) guarantees fetchItems runs even when
+    // already on page 1, where setPageState(1) would otherwise bail out due to
+    // React's same-value state bail-out.
     useEffect(() => {
         if (!enabled) return;
         const prev = filterSignatureRef.current;
@@ -146,8 +155,9 @@ export function useServerPagination<T>({
         if (prev !== curr) {
             filterSignatureRef.current = curr;
             setPageState(1);
+            refetch();
         }
-    }, [filterSignature, enabled]);
+    }, [filterSignature, enabled, refetch]);
 
     // Page / page-size change -> fetch that page (replace items).
     useEffect(() => {
@@ -173,10 +183,6 @@ export function useServerPagination<T>({
     const setPageSize = useCallback((nextSize: number) => {
         setPageSizeState(Math.max(1, nextSize));
         setPageState(1);
-    }, []);
-
-    const refetch = useCallback(() => {
-        setRefreshKey(key => key + 1);
     }, []);
 
     const reset = useCallback(() => {

@@ -23,6 +23,8 @@ export interface Expense {
     amount: number;
     comments?: string | null;
     poc?: string | null;
+    /** Id of the user who spent the money (Spent By). */
+    userId?: string | null;
     createdDate?: string | null;
     lastUpdateddDate?: string | null;
     expenseStatus?: ExpenseStatus | string;

@@ -35,6 +35,17 @@ Object.defineProperty(window, "scrollTo", {
     value: vi.fn(),
 });
 
+// Mock ResizeObserver for jsdom
+class ResizeObserver {
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+}
+Object.defineProperty(window, "ResizeObserver", {
+    writable: true,
+    value: ResizeObserver,
+});
+
 // Suppress console errors/warnings during tests unless explicitly tested
 const _originalError = console.error;
 const _originalWarn = console.warn;

@@ -11,7 +11,7 @@ import { hasPermission } from "@/lib/utils/permissions";
 import { useExpenses } from "@/hooks/useExpenses";
 import { useFundAllocations } from "@/hooks/useFundAllocations";
 import { useUsers } from "@/hooks/useUsers";
-import { createFundAllocation, deleteFundAllocation, updateFundAllocation } from "@/lib/api/fund-allocation";
+import { deleteFundAllocation } from "@/lib/api/fund-allocation";
 import { deleteExpense } from "@/lib/api/expense";
 import { formatCurrency } from "@/lib/utils";
 import type { Expense } from "@/types/expense";
@@ -56,11 +56,15 @@ function StatCard({
     return (
         <div className="rounded-lg border border-border p-3 sm:p-4">
             <div className="flex items-center gap-2">
-                <span className={`flex h-8 w-8 items-center justify-center rounded-lg ${variantMap[variant ?? "primary"]}`}>
+                <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-lg ${variantMap[variant ?? "primary"]}`}
+                >
                     {icon}
                 </span>
                 <div className="min-w-0">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {title}
+                    </p>
                     <p className="text-sm font-semibold text-foreground">{value}</p>
                 </div>
             </div>
@@ -68,15 +72,43 @@ function StatCard({
     );
 }
 
-function EventFinanceSummary({ summary }: { summary: { totalAllocated: number; totalExpenseAmount: number; totalBalanceToPay: number } }) {
-    const availableBalance = summary.totalAllocated - summary.totalExpenseAmount;
-
+function EventFinanceSummary({
+    totalAllocated,
+    totalExpenseAmount,
+    availableBalance,
+    totalUserAllocated,
+}: {
+    totalAllocated: number;
+    totalExpenseAmount: number;
+    availableBalance: number;
+    totalUserAllocated: number;
+}) {
     return (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 px-5 py-3 sm:px-6 sm:py-4">
-            <StatCard title="Total Allocated" value={formatCurrency(summary.totalAllocated)} icon={<WalletIcon size={16} aria-hidden="true" />} variant="primary" />
-            <StatCard title="Total Expenses" value={formatCurrency(summary.totalExpenseAmount)} icon={<ReceiptIcon size={16} aria-hidden="true" />} variant="danger" />
-            <StatCard title="Available Balance" value={formatCurrency(availableBalance)} icon={<WalletIcon size={16} aria-hidden="true" />} variant="success" />
-            <StatCard title="Pending Expenses" value={formatCurrency(summary.totalExpenseAmount)} icon={<ReceiptIcon size={16} aria-hidden="true" />} variant="warning" />
+            <StatCard
+                title="Total Allocated"
+                value={formatCurrency(totalAllocated)}
+                icon={<WalletIcon size={16} aria-hidden="true" />}
+                variant="primary"
+            />
+            <StatCard
+                title="Total Expenses"
+                value={formatCurrency(totalExpenseAmount)}
+                icon={<ReceiptIcon size={16} aria-hidden="true" />}
+                variant="danger"
+            />
+            <StatCard
+                title="Available Balance"
+                value={formatCurrency(availableBalance)}
+                icon={<WalletIcon size={16} aria-hidden="true" />}
+                variant="success"
+            />
+            <StatCard
+                title="Total User Allocated"
+                value={formatCurrency(totalUserAllocated)}
+                icon={<ReceiptIcon size={16} aria-hidden="true" />}
+                variant="warning"
+            />
         </div>
     );
 }
@@ -85,12 +117,7 @@ function EventFinanceSummary({ summary }: { summary: { totalAllocated: number; t
 /*  Main Event Finance Modal                                          */
 /* ------------------------------------------------------------------ */
 
-export function EventFinanceModal({
-    isOpen,
-    onClose,
-    eventData,
-    eventID,
-}: EventFinanceModalProps) {
+export function EventFinanceModal({ isOpen, onClose, eventData, eventID }: EventFinanceModalProps) {
     const { user } = useAuth();
     const canManage = hasPermission(user, undefined, ["w:expenses", "a:expenses"]);
 
@@ -110,6 +137,14 @@ export function EventFinanceModal({
     const { users } = useUsers();
 
     const {
+        allocations,
+        refetch: refetchAllocations,
+    } = useFundAllocations({
+        eventID: resolvedEventID || undefined,
+        fetchOnMount: false,
+    });
+
+    const {
         expenses,
         refetch: refetchExpenses,
         closeForm: closeExpensesForm,
@@ -117,15 +152,7 @@ export function EventFinanceModal({
     } = useExpenses({
         eventID: resolvedEventID || undefined,
         fetchOnMount: false,
-    });
-
-    const {
-        allocations,
-        refetch: refetchAllocations,
-        summary,
-    } = useFundAllocations({
-        eventID: resolvedEventID || undefined,
-        fetchOnMount: false,
+        onSaved: refetchAllocations,
     });
 
     React.useEffect(() => {
@@ -142,10 +169,32 @@ export function EventFinanceModal({
     const allocationCount = allocations.length;
     const expenseCount = expenses.length;
 
-    const totalExpenseAmount = expenses.reduce(
-        (sum, exp) => sum + (typeof exp.amount === "number" ? exp.amount : Number(exp.amount) || 0),
+    const eventAllocations = allocations.filter(a => a.accountType === "EVENT");
+    const userAllocations = allocations.filter(a => a.accountType === "USER");
+
+    const eventTotalAllocated = eventAllocations.reduce(
+        (sum, a) => sum + (a.totalAllocated ?? 0),
         0,
     );
+    const eventTotalExpenses = eventAllocations.reduce(
+        (sum, a) => sum + (a.totalExpenses ?? 0),
+        0,
+    );
+    const eventAvailableBalance = eventAllocations.reduce(
+        (sum, a) => sum + (a.totalBalance ?? a.availableBalance ?? 0),
+        0,
+    );
+    const totalUserAllocated = userAllocations.reduce(
+        (sum, a) => sum + (a.totalAllocated ?? 0),
+        0,
+    );
+
+    const hasEventAllocation = allocations.some(a => a.accountType === "EVENT");
+
+    const handleViewTransactions = () => {
+        if (!resolvedEventID) return;
+        window.open(`/transaction-history?eventId=${encodeURIComponent(resolvedEventID)}`, "_blank");
+    };
 
     const handleViewExpenses = (_allocation: FundAllocation) => {
         setActiveTab("expenses");
@@ -163,38 +212,7 @@ export function EventFinanceModal({
         setExpensesModalOpen(true);
     };
 
-    const handleSaveAllocation = async (values: {
-        eventId: string;
-        assigneeUserId: string;
-        assignedAmount: number;
-        allocatedDate: string | null;
-    }) => {
-        if (editingAllocation) {
-            const res = await updateFundAllocation(editingAllocation.id, {
-                id: editingAllocation.id,
-                assigneeUserId: values.assigneeUserId,
-                eventId: values.eventId,
-                eventName: resolvedEventName,
-                assignedAmount: values.assignedAmount,
-                expenseAmount: editingAllocation.expenseAmount,
-                allocatedDate: values.allocatedDate,
-                assignedUserId: values.assigneeUserId,
-                balanceToPay: editingAllocation.balanceToPay,
-            });
-            if (!res.ok) throw new Error(`Failed to update allocation (status ${res.status})`);
-        } else {
-            const res = await createFundAllocation({
-                eventId: values.eventId,
-                eventName: resolvedEventName,
-                assigneeUserId: values.assigneeUserId,
-                assignedAmount: values.assignedAmount,
-                allocatedDate: values.allocatedDate,
-                assignedUserId: values.assigneeUserId,
-                expenseAmount: 0,
-                balanceToPay: values.assignedAmount,
-            });
-            if (!res.ok) throw new Error(`Failed to create allocation (status ${res.status})`);
-        }
+    const handleSaveAllocation = async () => {
         await refetchAllocations();
     };
 
@@ -214,6 +232,7 @@ export function EventFinanceModal({
         const res = await deleteExpense(expense.id);
         if (!res.ok) throw new Error(`Failed to delete expense (status ${res.status})`);
         await refetchExpenses();
+        await refetchAllocations();
     };
 
     return (
@@ -232,10 +251,18 @@ export function EventFinanceModal({
                 headerActions={
                     canManage ? (
                         <div className="flex items-center gap-2">
-                            <Button size="sm" onClick={handleCreateAllocation} icon={<WalletIcon size={16} aria-hidden="true" />}>
-                                Allocate Funds
+                            <Button
+                                size="sm"
+                                onClick={handleCreateAllocation}
+                                icon={<WalletIcon size={16} aria-hidden="true" />}
+                            >
+                                {hasEventAllocation ? "Allocate User Fund" : "Allocate Funds"}
                             </Button>
-                            <Button size="sm" onClick={handleCreateExpense} icon={<ReceiptIcon size={16} aria-hidden="true" />}>
+                            <Button
+                                size="sm"
+                                onClick={handleCreateExpense}
+                                icon={<ReceiptIcon size={16} aria-hidden="true" />}
+                            >
                                 Create Expense
                             </Button>
                         </div>
@@ -243,14 +270,23 @@ export function EventFinanceModal({
                 }
             >
                 <ModalBody className="max-h-[calc(100vh-240px)] overflow-y-auto">
-                    <EventFinanceSummary summary={{ ...summary, totalExpenseAmount }} />
+                    <EventFinanceSummary
+                        totalAllocated={eventTotalAllocated}
+                        totalExpenseAmount={eventTotalExpenses}
+                        availableBalance={eventAvailableBalance}
+                        totalUserAllocated={totalUserAllocated}
+                    />
 
                     <Tabs
                         value={activeTab}
                         onChange={(key: string) => setActiveTab(key as TabKey)}
                         className="px-5 sm:px-6 border-b border-border"
                         items={[
-                            { key: "allocations", label: "Fund Allocation", count: allocationCount },
+                            {
+                                key: "allocations",
+                                label: "Fund Allocation",
+                                count: allocationCount,
+                            },
                             { key: "expenses", label: "Expenses", count: expenseCount },
                         ]}
                     />
@@ -273,6 +309,7 @@ export function EventFinanceModal({
                             setDeleteAllocTarget={setDeleteAllocTarget}
                             deletingAlloc={deletingAlloc}
                             setDeletingAlloc={setDeletingAlloc}
+                            createUserAllocation={hasEventAllocation}
                         />
                     ) : (
                         <ExpensesManager
@@ -292,9 +329,12 @@ export function EventFinanceModal({
                         {allocationCount} allocation{allocationCount === 1 ? "" : "s"} ·
                         {expenseCount} expense{expenseCount === 1 ? "" : "s"}
                     </p>
-                    <Button variant="outline" onClick={onClose}>
-                        Close
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button variant="outline" onClick={onClose}>
+                            Close
+                        </Button>
+                        <Button onClick={handleViewTransactions}>View Transactions</Button>
+                    </div>
                 </ModalFooter>
             </Modal>
         </>

@@ -34,6 +34,9 @@ export const roleScopeMap: Record<Exclude<Role, "super_admin">, Scope[]> = {
         "w:checklists",
         "r:clients",
         "w:clients",
+        "r:fundAllocations",
+        "w:fundAllocations",
+        "a:fundAllocations",
     ],
     user: [
         "r:enquiries",
@@ -48,6 +51,7 @@ export const roleScopeMap: Record<Exclude<Role, "super_admin">, Scope[]> = {
         "r:expenses",
         "r:checklists",
         "r:clients",
+        "r:fundAllocations",
     ],
     customer: ["r:estimates", "r:events", "r:dashboard", "r:checklists"],
 };
@@ -97,5 +101,11 @@ export const routePermissions: Record<string, RoutePermission> = {
     },
     "/clients": {
         scopes: ["r:clients"],
+    },
+    "/fund-allocation": {
+        scopes: ["r:fundAllocations"],
+    },
+    "/transaction-history": {
+        roles: ["admin", "super_admin"],
     },
 };

@@ -60,6 +60,7 @@ export function ExpensesManager({
             setDeleteExpenseTarget(null);
         } catch (err) {
             console.error("Error deleting expense:", err);
+            toast.error(err instanceof Error ? err.message : "Failed to delete expense.");
         } finally {
             setDeletingExpense(false);
         }

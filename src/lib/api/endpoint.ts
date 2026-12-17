@@ -101,14 +101,23 @@ export const API_ENDPOINTS = {
     fundAllocations: {
         list: (eventID: string | number) =>
             `/api/fund-allocations?eventId=${encodeURIComponent(String(eventID))}`,
+        userList: (userID: string | number) =>
+            `/api/fund-allocations?userId=${encodeURIComponent(String(userID))}`,
         byId: (id: string | number) =>
             `/api/fund-allocations/by-id?id=${encodeURIComponent(String(id))}`,
         create: "/api/fund-allocations",
         update: (id: string | number) =>
             `/api/fund-allocations?id=${encodeURIComponent(String(id))}`,
         delete: (id: string | number) =>
-            `/api/fund-allocations?id=${encodeURIComponent(String(id))}`,
+            `/api/fund-allocations/${encodeURIComponent(String(id))}`,
+        userSummary: "/api/fund-allocations/user-summary",
+        eventSummary: "/api/fund-allocations/event-summary",
+        transactions: "/api/fund-allocations/transactions",
+        transfer: "/api/fund-allocations/fund-transfer",
+        salary: "/api/fund-allocations/salary",
+        return: "/api/fund-allocations/return",
     },
+    transactions: "/api/transactions",
     reports: {
         summary: "/api/reports/summary",
     },

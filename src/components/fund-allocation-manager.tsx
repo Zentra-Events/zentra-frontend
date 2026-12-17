@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 
-import { Button, MenuList, Table } from "@/components/ui";
+import { Button, Badge, MenuList, Table } from "@/components/ui";
 import { MoreVerticalIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
 import { ConfirmationModal } from "@/components/shared/confirmation-modal";
 import { formatCurrency } from "@/lib/utils";
@@ -43,88 +43,137 @@ function FundAllocationTable({
         const items: MenuItem[] = [];
         if (canManage && item.id) {
             items.push(
-                { key: "edit", label: "Edit", icon: <PencilIcon size={16} />, onClick: () => onEdit(item) },
-                { key: "delete", label: "Delete", icon: <TrashIcon size={16} />, onClick: () => onDelete(item), className: "text-destructive focus:text-destructive" },
+                {
+                    key: "edit",
+                    label: "Edit",
+                    icon: <PencilIcon size={16} />,
+                    onClick: () => onEdit(item),
+                },
+                {
+                    key: "delete",
+                    label: "Delete",
+                    icon: <TrashIcon size={16} />,
+                    onClick: () => onDelete(item),
+                    className: "text-destructive focus:text-destructive",
+                },
             );
         }
 
         return (
             <div className="flex justify-end">
-                {Boolean(items.length) && (<MenuList
-                    align="end"
-                    items={items}
-                    trigger={
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <MoreVerticalIcon size={16} />
-                        </Button>
-                    }
-                />)}
+                {Boolean(items.length) && (
+                    <MenuList
+                        align="end"
+                        items={items}
+                        trigger={
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                <MoreVerticalIcon size={16} />
+                            </Button>
+                        }
+                    />
+                )}
             </div>
         );
     };
 
-    const columns: Column<FundAllocation>[] = useMemo(() => [
-        {
-            key: "assignee",
-            header: "Assignee",
-            render: (item: FundAllocation) => (
-                <span className="font-medium text-foreground">{resolveUserName(users, item.assigneeUserId)}</span>
-            ),
-        },
-        {
-            key: "assignedAmount",
-            header: "Allocated Amount",
-            align: "right",
-            render: (item: FundAllocation) => formatCurrency(item.assignedAmount),
-        },
-        {
-            key: "expenseAmount",
-            header: "Expense Amount",
-            align: "right",
-            render: (item: FundAllocation) => formatCurrency(item.expenseAmount),
-        },
-        {
-            key: "balanceToPay",
-            header: "Balance",
-            align: "right",
-            render: (item: FundAllocation) => formatCurrency(item.balanceToPay),
-        },
-        
-        {
-            key: "allocatedDate",
-            header: "Allocated Date",
-            render: (item: FundAllocation) => formatShortDate(item.allocatedDate ?? undefined),
-        },
-        {
-            key: "usage",
-            header: "Usage",
-            align: "right",
-            render: (item: FundAllocation) => {
-                const pct = item.assignedAmount > 0 ? (item.expenseAmount / item.assignedAmount) * 100 : 0;
-                const capped = Math.min(Math.max(pct, 0), 100);
-                return (
-                    <div className="w-full max-w-xs">
-                        <div className="flex items-center gap-1.5 mb-1">
-                            <span className="text-xs text-muted-foreground">{capped.toFixed(0)}%</span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                            <div className="h-full bg-primary transition-all duration-300" style={{ width: `${capped}%` }} />
-                        </div>
-                    </div>
-                );
+    const columns: Column<FundAllocation>[] = useMemo(
+        () => [
+            {
+                key: "assignee",
+                header: "Fund Holder",
+                render: (item: FundAllocation) => {
+                    if (item.accountType === "EVENT") {
+                        return <span className="font-medium text-foreground">Master Fund</span>;
+                    }
+                    return (
+                        <span className="font-medium text-foreground">
+                            {resolveUserName(users, item.assigneeUserId)}
+                        </span>
+                    );
+                },
             },
-        },
-        {
-            key: "actions",
-            header: "",
-            align: "right",
-            render: (item: FundAllocation) => renderActions(item),
-        },
-    ], [users, onViewExpenses, onEdit, onDelete, canManage]);
+            {
+                key: "accountType",
+                header: "Account Type",
+                render: (item: FundAllocation) => {
+                    const isUser = item.accountType === "USER";
+                    return (
+                        <Badge variant={isUser ? "info" : "success"}>
+                            {isUser ? "User" : "Event"}
+                        </Badge>
+                    );
+                },
+            },
+            {
+                key: "assignedAmount",
+                header: "Allocated Amount",
+                align: "right",
+                render: (item: FundAllocation) => formatCurrency(item.assignedAmount),
+            },
+            {
+                key: "expenseAmount",
+                header: "Expense Amount",
+                align: "right",
+                render: (item: FundAllocation) => formatCurrency(item.expenseAmount),
+            },
+            {
+                key: "balanceToPay",
+                header: "Balance",
+                align: "right",
+                render: (item: FundAllocation) => formatCurrency(item.balanceToPay),
+            },
+
+            {
+                key: "allocatedDate",
+                header: "Allocated Date",
+                render: (item: FundAllocation) => formatShortDate(item.allocatedDate ?? undefined),
+            },
+            {
+                key: "usage",
+                header: "Usage",
+                align: "right",
+                render: (item: FundAllocation) => {
+                    const pct =
+                        item.assignedAmount > 0
+                            ? (item.expenseAmount / item.assignedAmount) * 100
+                            : 0;
+                    const capped = Math.min(Math.max(pct, 0), 100);
+                    return (
+                        <div className="w-full max-w-xs">
+                            <div className="flex items-center gap-1.5 mb-1">
+                                <span className="text-xs text-muted-foreground">
+                                    {capped.toFixed(0)}%
+                                </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                                <div
+                                    className="h-full bg-primary transition-all duration-300"
+                                    style={{ width: `${capped}%` }}
+                                />
+                            </div>
+                        </div>
+                    );
+                },
+            },
+            {
+                key: "actions",
+                header: "",
+                align: "right",
+                render: (item: FundAllocation) => renderActions(item),
+            },
+        ],
+        [users, onViewExpenses, onEdit, onDelete, canManage],
+    );
 
     return (
         <div className="overflow-x-auto">
-            <Table data={data} columns={columns} getKey={(item: FundAllocation, index: number) => item.id ?? index} emptyMessage="No fund allocations found." />
+            <Table
+                data={data}
+                columns={columns}
+                getKey={(item: FundAllocation, index: number) => item.id ?? index}
+                emptyMessage="No fund allocations found."
+                cellClassName={item => (item.accountType === "EVENT" ? "bg-secondary" : undefined)}
+            />
         </div>
     );
 }
@@ -140,12 +189,7 @@ interface FundAllocationManagerProps {
     eventID: string;
     eventName: string;
     onViewExpenses: (allocation: FundAllocation) => void;
-    onSaveAllocation: (values: {
-        eventId: string;
-        assigneeUserId: string;
-        assignedAmount: number;
-        allocatedDate: string | null;
-    }) => Promise<void>;
+    onSaveAllocation: () => Promise<void>;
     editingAllocation: FundAllocation | null;
     setEditingAllocation: React.Dispatch<React.SetStateAction<FundAllocation | null>>;
     allocationModalOpen: boolean;
@@ -155,6 +199,9 @@ interface FundAllocationManagerProps {
     setDeleteAllocTarget: React.Dispatch<React.SetStateAction<FundAllocation | null>>;
     deletingAlloc: boolean;
     setDeletingAlloc: React.Dispatch<React.SetStateAction<boolean>>;
+    /** When true, creating a new allocation opens the USER account mode (requires
+     *  a prior EVENT allocation). When false, it opens the EVENT account mode. */
+    createUserAllocation: boolean;
 }
 
 export function FundAllocationManager({
@@ -174,7 +221,14 @@ export function FundAllocationManager({
     setDeleteAllocTarget,
     deletingAlloc,
     setDeletingAlloc,
+    createUserAllocation,
 }: FundAllocationManagerProps) {
+    const isCreating = !editingAllocation;
+    // Create mode: EVENT when no EVENT allocation exists yet, otherwise USER.
+    // Edit mode: follow the existing allocation's accountType.
+    const eventWise = isCreating
+        ? !createUserAllocation
+        : editingAllocation?.accountType === "EVENT";
     const handleEditAllocation = (allocation: FundAllocation) => {
         setEditingAllocation(allocation);
         setAllocationModalOpen(true);
@@ -218,6 +272,10 @@ export function FundAllocationManager({
                     eventName={eventName}
                     users={users}
                     editing={editingAllocation}
+                    eventWise={eventWise}
+                    userAllocationWithPreselectedEvent={
+                        isCreating ? createUserAllocation : undefined
+                    }
                 />
             )}
 
