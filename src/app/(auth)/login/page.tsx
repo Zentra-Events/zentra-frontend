@@ -29,7 +29,7 @@ export default function LoginPage() {
     const [error, setError] = useState<string | null>(null);
     const [userID, setUserID] = useState("");
     const [password, setPassword] = useState("");
-    const [tenantCode, setTenantCode] = useState(process.env.DEFAULT_TENANT_CODE ?? "");
+    const [tenantCode, setTenantCode] = useState<string | undefined>(process.env.DEFAULT_TENANT_CODE);
     const [sessionExpired, setSessionExpired] = useState(false);
 
     useEffect(() => {
@@ -45,7 +45,7 @@ export default function LoginPage() {
         setLoading(true);
         setError(null);
         try {
-            await login(userID, password, tenantCode);
+            await login(userID, password, tenantCode ?? "");
             toast.success("Login successful! Redirecting...");
             router.replace(getReturnTo());
         } catch (err) {
