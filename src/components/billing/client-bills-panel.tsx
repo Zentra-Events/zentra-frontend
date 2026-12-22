@@ -878,7 +878,7 @@ useEffect(() => {
     useEffect(() => {
         const fetchCompanyConfig = async () => {
             try {
-                const response = await fetch("/api/company-config");
+                const response = await apiRequest("/api/company-config");
 
                 if (!response.ok) {
                     throw new Error("Failed to fetch company configuration");

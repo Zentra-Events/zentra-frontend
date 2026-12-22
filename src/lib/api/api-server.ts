@@ -22,6 +22,12 @@ export function getBackendHeaders(request: NextRequest | Request): HeadersInit {
         headers["X-Auth-Token"] = authToken;
     }
 
+    // Forward the tenant header from the incoming request (server-side has no localStorage).
+    const tenantId = request.headers.get("X-Tenant-ID") || request.headers.get("x-tenant-id");
+    if (tenantId) {
+        headers["X-Tenant-ID"] = tenantId;
+    }
+
     return headers;
 }
 

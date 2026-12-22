@@ -6,7 +6,7 @@
  * ./adapters and are imported directly by the integrating module.
  */
 
-export { draftStorage, DraftStorageService } from "./storage";
+export { draftStorage, DraftStorageService, createDraftStorage } from "./storage";
 export {
     DraftLifecycleManager,
     createDraftLifecycleManager,

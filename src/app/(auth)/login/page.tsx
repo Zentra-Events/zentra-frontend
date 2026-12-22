@@ -29,6 +29,7 @@ export default function LoginPage() {
     const [error, setError] = useState<string | null>(null);
     const [userID, setUserID] = useState("");
     const [password, setPassword] = useState("");
+    const [tenantCode, setTenantCode] = useState(process.env.DEFAULT_TENANT_CODE ?? "");
     const [sessionExpired, setSessionExpired] = useState(false);
 
     useEffect(() => {
@@ -44,7 +45,7 @@ export default function LoginPage() {
         setLoading(true);
         setError(null);
         try {
-            await login(userID, password);
+            await login(userID, password, tenantCode);
             toast.success("Login successful! Redirecting...");
             router.replace(getReturnTo());
         } catch (err) {
@@ -85,7 +86,10 @@ export default function LoginPage() {
                 </p>
             </div>
             {sessionExpired && (
-                <div role="status" className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <div
+                    role="status"
+                    className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+                >
                     Your session has expired. Please log in again to continue.
                 </div>
             )}
@@ -131,6 +135,17 @@ export default function LoginPage() {
                             Forgot your password?
                         </LinkText>
                     </div>
+                </div>
+                <div className="grid gap-2">
+                    <Input
+                        id="tenantCode"
+                        label="Company Code"
+                        type="text"
+                        placeholder="Enter company code"
+                        required
+                        value={tenantCode}
+                        onChange={e => setTenantCode(e.target.value)}
+                    />
                 </div>
                 <Button isLoading={loading}>Login</Button>
                 <div className="flex items-center gap-2">

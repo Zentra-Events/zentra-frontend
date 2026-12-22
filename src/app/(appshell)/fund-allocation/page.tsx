@@ -113,7 +113,7 @@ export default function FundAllocationPage() {
     /*  View mode & selection state                                     */
     /* ---------------------------------------------------------------- */
 
-    const [viewMode, setViewMode] = useState<FundViewMode>("user-wise");
+    const [viewMode, setViewMode] = useState<FundViewMode>("event-wise");
     const [displayMode, setDisplayMode] = useState<"cards" | "compact">("compact");
     const [selectedUserId, setSelectedUserId] = useState<string>("");
     const [selectedUserName, setSelectedUserName] = useState<string>("");
@@ -166,9 +166,7 @@ export default function FundAllocationPage() {
             setAllocations(data);
         } catch (err) {
             console.error("Failed to load fund allocations:", err);
-            toast.error(
-                err instanceof Error ? err.message : "Failed to load fund allocations.",
-            );
+            toast.error(err instanceof Error ? err.message : "Failed to load fund allocations.");
             setAllocations([]);
         }
     }, [viewMode, selectedUserId, selectedEventId, hasSelection]);
@@ -546,22 +544,7 @@ export default function FundAllocationPage() {
 
             {/* Selection Mode Tabs */}
             <div className="flex flex-col gap-1">
-                <div className="flex w-full items-center rounded-lg border border-border bg-surface p-1 shadow-sm">
-                    <Button
-                        variant={viewMode === "user-wise" ? "primary" : "ghost"}
-                        size="md"
-                        onClick={() => {
-                            setViewMode("user-wise");
-                            setSelectedUserId("");
-                            setSelectedUserName("");
-                            setSelectedEventId("");
-                            setSelectedEventName("");
-                        }}
-                        className="min-w-40 rounded-lg"
-                        icon={<Users size={14} />}
-                    >
-                        User-wise
-                    </Button>
+                <div className="flex w-full items-center rounded-lg border border-border bg-surface p-1 shadow-sm gap-1">
                     <Button
                         variant={viewMode === "event-wise" ? "primary" : "ghost"}
                         size="md"
@@ -575,7 +558,22 @@ export default function FundAllocationPage() {
                         className="min-w-40 rounded-lg"
                         icon={<Calendar size={14} />}
                     >
-                        Event-wise
+                        Event
+                    </Button>
+                    <Button
+                        variant={viewMode === "user-wise" ? "primary" : "ghost"}
+                        size="md"
+                        onClick={() => {
+                            setViewMode("user-wise");
+                            setSelectedUserId("");
+                            setSelectedUserName("");
+                            setSelectedEventId("");
+                            setSelectedEventName("");
+                        }}
+                        className="min-w-40 rounded-lg"
+                        icon={<Users size={14} />}
+                    >
+                        User
                     </Button>
                 </div>
             </div>

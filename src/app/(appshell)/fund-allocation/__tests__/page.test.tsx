@@ -95,26 +95,24 @@ describe("FundAllocationPage", () => {
         render(<FundAllocationPage />);
 
         await waitFor(() => expect(screen.getByText("Fund Allocation")).toBeInTheDocument());
-        await waitFor(() => expect(screen.getByText("User-wise")).toBeInTheDocument());
-        await waitFor(() => expect(screen.getByText("Event-wise")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Event")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("User")).toBeInTheDocument());
     });
 
-    it("loads users in user-wise mode", async () => {
+    it("loads events in event-wise mode by default", async () => {
         render(<FundAllocationPage />);
-
-        await waitFor(() => expect(screen.getByText("John Doe")).toBeInTheDocument());
-        await waitFor(() => expect(screen.getByText("Jane Smith")).toBeInTheDocument());
-    });
-
-    it("switches to event-wise mode and loads events", async () => {
-        render(<FundAllocationPage />);
-
-        await waitFor(() => expect(screen.getByText("John Doe")).toBeInTheDocument());
-
-        fireEvent.click(screen.getByText("Event-wise"));
 
         await waitFor(() => expect(screen.getByText("Annual Conference 2026")).toBeInTheDocument());
         await waitFor(() => expect(screen.getByText("Product Launch")).toBeInTheDocument());
+    });
+
+    it("switches to user-wise mode and loads users", async () => {
+        render(<FundAllocationPage />);
+
+        fireEvent.click(screen.getByText("User"));
+
+        await waitFor(() => expect(screen.getByText("John Doe")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Jane Smith")).toBeInTheDocument());
     });
 
     it("shows transaction history section", async () => {

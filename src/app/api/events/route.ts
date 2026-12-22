@@ -5,10 +5,14 @@ export async function GET(request: Request) {
     try {
         // Extract auth token from request header
         const authToken = request.headers.get('X-Auth-Token')
+        const tenantId = request.headers.get('X-Tenant-ID')
 
         const headers: HeadersInit = {}
         if (authToken) {
             headers['Authorization'] = authToken
+        }
+        if (tenantId) {
+            headers['X-Tenant-ID'] = tenantId
         }
 
         const res = await fetch(`${upstream}/events/all-descending`, { headers })
@@ -28,11 +32,15 @@ export async function POST(request: Request) {
     try {
         // Extract auth token from request header
         const authToken = request.headers.get('X-Auth-Token')
+        const tenantId = request.headers.get('X-Tenant-ID')
 
         const body = await request.text()
         const headers: HeadersInit = { 'Content-Type': 'application/json' }
         if (authToken) {
             headers['Authorization'] = authToken
+        }
+        if (tenantId) {
+            headers['X-Tenant-ID'] = tenantId
         }
 
         const res = await fetch(`${upstream}/events`, {

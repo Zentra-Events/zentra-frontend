@@ -4,6 +4,8 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { setSecureItem, getSecureItem, removeSecureItem } from "@/lib/secure-storage";
 import { API_ENDPOINTS } from "@/lib/api/endpoint";
 import { SESSION_EXPIRED_EVENT } from "@/lib/auth/session";
+import { useTenant } from "@/context/tenant";
+import { resetUsersCache } from "@/context/users";
 
 export interface User {
     id: string;
@@ -20,13 +22,14 @@ export interface AuthState {
     tokenType: string;
     expiresIn: number | null;
     user: User | null;
+    tenantCode: string | null;
     isAuthenticated: boolean;
     isLoading: boolean;
     sessionExpired: boolean;
 }
 
 interface AuthContextType extends AuthState {
-    login: (userID: string, password: string) => Promise<void>;
+    login: (userID: string, password: string, tenantCode: string) => Promise<void>;
     logout: () => void;
     getAuthHeader: () => string | null;
 }
@@ -41,20 +44,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         tokenType: "Bearer",
         expiresIn: null,
         user: null,
+        tenantCode: null,
         isAuthenticated: false,
         isLoading: true,
         sessionExpired: false,
     });
     const [expiresAt, setExpiresAt] = useState<number | null>(null);
+    const { setTenant, clearTenant } = useTenant();
 
     const expireSession = useCallback(() => {
         removeSecureItem(AUTH_STORAGE_KEY);
+        removeSecureItem("zentra_tenant");
+        resetUsersCache();
         setExpiresAt(null);
         setAuthState({
             token: null,
             tokenType: "Bearer",
             expiresIn: null,
             user: null,
+            tenantCode: null,
             isAuthenticated: false,
             isLoading: false,
             sessionExpired: true,
@@ -71,6 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     expiresIn: number;
                     user: User;
                     expiresAt: number;
+                    tenantCode: string;
                 }>(AUTH_STORAGE_KEY);
 
                 if (parsed) {
@@ -81,11 +90,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                             tokenType: parsed.tokenType || "Bearer",
                             expiresIn: parsed.expiresIn,
                             user: parsed.user,
+                            tenantCode: parsed.tenantCode ?? null,
                             isAuthenticated: true,
                             isLoading: false,
                             sessionExpired: false,
                         });
                         setExpiresAt(parsed.expiresAt);
+                        // Sync tenant into the tenant provider/storage so headers are sent.
+                        if (parsed.tenantCode) {
+                            setTenant(parsed.tenantCode);
+                        }
                     } else {
                         // Token expired, clear storage
                         removeSecureItem(AUTH_STORAGE_KEY);
@@ -115,13 +129,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return () => window.clearTimeout(timeout);
     }, [authState.isAuthenticated, expiresAt, expireSession]);
 
-    const login = async (userID: string, password: string) => {
+    const login = async (userID: string, password: string, tenantCode: string) => {
         try {
+            // Persist the tenant so the X-Tenant-ID header is sent with the login
+            // request and subsequent API calls.
+            setTenant(tenantCode);
+
             // Call Next.js API route instead of backend directly to avoid CORS
             const response = await fetch(API_ENDPOINTS.auth.login, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
+                    "X-Tenant-ID": tenantCode,
                 },
                 body: JSON.stringify({
                     userID,
@@ -143,6 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 tokenType: data.tokenType || "Bearer",
                 expiresIn: data.expiresIn,
                 user: data.user,
+                tenantCode,
                 isAuthenticated: true,
                 isLoading: false,
                 sessionExpired: false,
@@ -156,6 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 expiresIn: data.expiresIn,
                 user: data.user,
                 expiresAt: nextExpiresAt,
+                tenantCode,
             });
         } catch (error) {
             console.error("Login error:", error);
@@ -164,17 +185,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
 
     const logout = () => {
+        clearTenant();
+        resetUsersCache();
         setAuthState({
             token: null,
             tokenType: "Bearer",
             expiresIn: null,
             user: null,
+            tenantCode: null,
             isAuthenticated: false,
             isLoading: false,
             sessionExpired: false,
         });
         setExpiresAt(null);
         removeSecureItem(AUTH_STORAGE_KEY);
+        removeSecureItem("zentra_tenant");
     };
 
     const getAuthHeader = (): string | null => {
