@@ -1,6 +1,7 @@
 "use client";
 
 import { apiRequest } from "@/lib/api/api-client";
+import { extractErrorMessage } from "@/lib/api/error-response";
 import { API_ENDPOINTS } from "@/lib/api/endpoint";
 import { toList } from "@/lib/utils";
 import type { Expense, ExpenseSummary } from "@/types/expense";
@@ -26,7 +27,7 @@ type ExpensePayload = Omit<Expense, "id" | "receipt" | "receiptFileName" | "rece
 export async function fetchAllExpenses(): Promise<Expense[]> {
     const res = await apiRequest(API_ENDPOINTS.expenses.list);
     if (!res.ok) {
-        throw new Error(`Failed to fetch expenses (status ${res.status})`);
+        throw new Error(await extractErrorMessage(res));
     }
     const data = (await res.json()) as unknown;
     return toExpenseList(data);
@@ -36,7 +37,7 @@ export async function fetchAllExpenses(): Promise<Expense[]> {
 export async function fetchEventExpenses(eventID: string): Promise<Expense[]> {
     const res = await apiRequest(API_ENDPOINTS.expenses.byEvent(eventID));
     if (!res.ok) {
-        throw new Error(`Failed to fetch expenses (status ${res.status})`);
+        throw new Error(await extractErrorMessage(res));
     }
     const data = (await res.json()) as unknown;
     return toExpenseList(data);
@@ -49,7 +50,7 @@ export async function fetchExpenseTotal(
 ): Promise<ExpenseSummary[]> {
     const res = await apiRequest(API_ENDPOINTS.expenses.total(eventID, poc));
     if (!res.ok) {
-        throw new Error(`Failed to fetch expense total (status ${res.status})`);
+        throw new Error(await extractErrorMessage(res));
     }
     const data = (await res.json()) as unknown;
     return Array.isArray(data) ? (data as ExpenseSummary[]) : [];
@@ -57,10 +58,14 @@ export async function fetchExpenseTotal(
 
 /** Create a new expense. */
 export async function createExpense(body: ExpensePayload): Promise<Response> {
-    return apiRequest(API_ENDPOINTS.expenses.list, {
+    const res = await apiRequest(API_ENDPOINTS.expenses.list, {
         method: "POST",
         body: JSON.stringify(body),
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }
 
 /** Update an existing expense. */
@@ -68,10 +73,14 @@ export async function updateExpense(
     id: string | number,
     body: ExpensePayload,
 ): Promise<Response> {
-    return apiRequest(API_ENDPOINTS.expenses.update(id), {
+    const res = await apiRequest(API_ENDPOINTS.expenses.update(id), {
         method: "PUT",
         body: JSON.stringify(body),
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }
 
 /** Upload or replace an expense receipt. */
@@ -81,29 +90,45 @@ export async function uploadExpenseReceipt(
 ): Promise<Response> {
     const formData = new FormData();
     formData.append("file", file);
-    return apiRequest(API_ENDPOINTS.expenses.receipt(id), {
+    const res = await apiRequest(API_ENDPOINTS.expenses.receipt(id), {
         method: "POST",
         body: formData,
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }
 
 /** Fetch an expense receipt as raw bytes from the backend. */
 export async function fetchExpenseReceipt(id: string | number): Promise<Response> {
-    return apiRequest(API_ENDPOINTS.expenses.receipt(id), {
+    const res = await apiRequest(API_ENDPOINTS.expenses.receipt(id), {
         method: "GET",
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }
 
 /** Remove an expense receipt without changing the expense details. */
 export async function deleteExpenseReceipt(id: string | number): Promise<Response> {
-    return apiRequest(API_ENDPOINTS.expenses.receipt(id), {
+    const res = await apiRequest(API_ENDPOINTS.expenses.receipt(id), {
         method: "DELETE",
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }
 
 /** Delete an expense by ID. */
 export async function deleteExpense(id: string | number): Promise<Response> {
-    return apiRequest(API_ENDPOINTS.expenses.delete(id), {
+    const res = await apiRequest(API_ENDPOINTS.expenses.delete(id), {
         method: "DELETE",
     });
+    if (!res.ok) {
+        throw new Error(await extractErrorMessage(res));
+    }
+    return res;
 }

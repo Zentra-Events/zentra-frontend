@@ -16,7 +16,7 @@ export interface Column<T> {
     className?: string;
     headerClassName?: string;
     maxWidth?: string;
-    cellClassName?: string;
+    cellClassName?: string | ((item: T, index: number) => string | undefined);
 }
 
 export interface TableProps<T> {
@@ -27,6 +27,7 @@ export interface TableProps<T> {
     showRowNumbers?: boolean;
     emptyMessage?: string;
     footer?: React.ReactNode;
+    cellClassName?: (item: T, index: number) => string | undefined;
 }
 
 export function Table<T>({
@@ -37,6 +38,7 @@ export function Table<T>({
     showRowNumbers = false,
     emptyMessage = "No data available.",
     footer,
+    cellClassName,
 }: TableProps<T>) {
     if (data.length === 0) {
         return (
@@ -95,6 +97,12 @@ export function Table<T>({
                                 const textContent = String(content ?? "");
                                 const shouldTruncate = column.maxWidth && textContent.length > 30;
 
+                                const columnCellClass =
+                                    typeof column.cellClassName === "function"
+                                        ? column.cellClassName(item, index)
+                                        : column.cellClassName;
+                                const rowCellClass = cellClassName?.(item, index);
+
                                 return (
                                     <td
                                         key={column.key}
@@ -105,7 +113,8 @@ export function Table<T>({
                                                 : column.align === "center"
                                                   ? "text-center"
                                                   : "text-left",
-                                            column.cellClassName,
+                                            columnCellClass,
+                                            rowCellClass,
                                         )}
                                         style={
                                             column.maxWidth

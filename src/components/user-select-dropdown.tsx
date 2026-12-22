@@ -36,6 +36,7 @@ export function UserSelectDropdown({
     error,
     enableApiSearch = false,
     pageSize = 10,
+    emptyOptionLabel,
 }: {
     /** Current assignee name — an existing user name or custom typed text. */
     value?: string;
@@ -57,6 +58,8 @@ export function UserSelectDropdown({
     enableApiSearch?: boolean;
     /** Page size for backend search. Defaults to 10. */
     pageSize?: number;
+    /** Optional explicit option for the unfiltered state. */
+    emptyOptionLabel?: string;
 }) {
     const { users, loading: usersLoading, error: usersError } = useUsers();
     const {
@@ -77,8 +80,9 @@ export function UserSelectDropdown({
     const options = useMemo(() => {
         const list = enableApiSearch ? searchedUsers : users;
         if (dropdownError) return [{ value: "", label: "Failed to load users" }];
-        return list.map(user => ({ value: user.name, label: user.name })).filter(o => o.value);
-    }, [enableApiSearch, searchedUsers, users, dropdownError]);
+        const userOptions = list.map(user => ({ value: user.name, label: user.name })).filter(o => o.value);
+        return emptyOptionLabel ? [{ value: "", label: emptyOptionLabel }, ...userOptions] : userOptions;
+    }, [enableApiSearch, searchedUsers, users, dropdownError, emptyOptionLabel]);
 
     // Sync external value changes (edit mode, reset, clear) while the user
     // is not actively typing. In API search mode this also clears the current
@@ -93,8 +97,12 @@ export function UserSelectDropdown({
     // While typing, show only the search text (no selected chip) so keystrokes
     // never get hidden behind a stale selection. When blurred, show the
     // committed value — including custom names not present in the options.
-    const selectedOption =
-        !isFocused && value ? { value, label: value } : null;
+    const selectedOption = !isFocused
+        ? value ? { value, label: value } : (emptyOptionLabel ? { value: "", label: emptyOptionLabel } : null)
+        : null;
+    const displayedInputValue = isFocused
+        ? inputValue
+        : (value || emptyOptionLabel || inputValue);
 
     return (
         <CreatableSelectField
@@ -103,12 +111,9 @@ export function UserSelectDropdown({
             smallLabel={smallLabel}
             options={options}
             value={selectedOption}
-            inputValue={inputValue}
+            inputValue={displayedInputValue}
             onInputChange={newValue => {
                 setInputValue(newValue);
-                // Keep the field value synchronized with the search keyword so a
-                // manually typed assignee is retained without picking an option.
-                if (newValue !== value) onChange(newValue);
                 if (enableApiSearch) setSearch(newValue);
             }}
             onChange={selectedValue => {

@@ -322,9 +322,7 @@ describe("delete expense", () => {
             await result.current.confirmDelete();
         });
 
-        expect(toast.error).toHaveBeenCalledWith(
-            "Failed to delete expense. Please try again.",
-        );
+        expect(toast.error).toHaveBeenCalledWith("gone");
         expect(result.current.deleteTarget).toEqual(expenseA);
         expect(result.current.deleting).toBe(false);
         expect(result.current.expenses).toEqual([expenseA]);

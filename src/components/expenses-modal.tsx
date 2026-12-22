@@ -17,6 +17,7 @@ import {
     uploadExpenseReceipt,
 } from "@/lib/api/expense";
 import { useAuth } from "@/context/auth";
+import { useUsers } from "@/context/users";
 import { toast } from "sonner";
 import { FileText, Info, Receipt } from "lucide-react";
 import { hasPermission } from "@/lib/utils/permissions";
@@ -28,6 +29,7 @@ interface ExpenseItem {
     amount: string;
     comments: string;
     poc: string;
+    userId?: string;
     expenseStatus:
         | "ESTIMATE_SUBMITTED"
         | "ESTIMATE_REVIEW"
@@ -162,6 +164,7 @@ export function ExpensesModal({
     editingExpense,
 }: ExpensesModalProps) {
     const { user } = useAuth();
+    const { users } = useUsers();
     const canEdit = hasPermission(user, undefined, ["w:expenses", "a:expenses"]);
     // Only super_admin or admin can choose who spent the money; everyone else
     // defaults the "Spent By" field to the logged in user.
@@ -203,6 +206,7 @@ export function ExpensesModal({
                             : String(editingExpense.amount || ""),
                     comments: editingExpense.comments || "",
                     poc: isSuperAdmin ? editingExpense.poc || "" : defaultPoc,
+                    userId: editingExpense.userId || "",
                     expenseStatus:
                         (editingExpense.expenseStatus as ExpenseItem["expenseStatus"]) ||
                         "ESTIMATE_SUBMITTED",
@@ -330,39 +334,25 @@ export function ExpensesModal({
                 amount: parseFloat(exp.amount) || 0,
                 comments: exp.comments || "",
                 poc: exp.poc || "",
+                userId: exp.userId || users.find(u => u.name?.trim() === exp.poc?.trim())?.id || "",
                 expenseStatus: exp.expenseStatus,
                 createdDate: exp.createdDate,
                 lastUpdateddDate: new Date().toISOString(),
             };
-            const res = await updateExpense(expenseId, payload);
-            if (!res.ok) {
-                throw new Error(
-                    `Failed to update expense "${exp.itemName}" (status ${res.status})`,
-                );
-            }
+            await updateExpense(expenseId, payload);
 
             const receiptInfo = receiptFiles.get(0);
             if (receiptInfo) {
-                const receiptRes = await uploadExpenseReceipt(expenseId, receiptInfo.file);
-                if (!receiptRes.ok) {
-                    throw new Error(
-                        `Expense updated, but receipt replacement failed (status ${receiptRes.status})`,
-                    );
-                }
+                await uploadExpenseReceipt(expenseId, receiptInfo.file);
             } else if (removeReceipt.has(0)) {
-                const receiptRes = await deleteExpenseReceipt(expenseId);
-                if (!receiptRes.ok) {
-                    throw new Error(
-                        `Expense updated, but receipt removal failed (status ${receiptRes.status})`,
-                    );
-                }
+                await deleteExpenseReceipt(expenseId);
             }
 
             toast.success("Expense updated successfully");
             onSave();
             onClose();
         },
-        [eventID, eventData, receiptFiles, removeReceipt, onSave, onClose],
+        [eventID, eventData, receiptFiles, removeReceipt, users, onSave, onClose],
     );
 
     const handleSave = async (values: ExpensesModalFormValues) => {
@@ -400,15 +390,11 @@ export function ExpensesModal({
                     amount: parseFloat(exp.amount) || 0,
                     comments: exp.comments || "",
                     poc: exp.poc || "",
+                    userId: exp.userId || users.find(u => u.name?.trim() === exp.poc?.trim())?.id || "",
                     expenseStatus: exp.expenseStatus,
                     createdDate: new Date().toISOString(),
                 };
                 const res = await createExpense(payload);
-                if (!res.ok) {
-                    throw new Error(
-                        `Failed to save expense "${exp.itemName}" (status ${res.status})`,
-                    );
-                }
 
                 const receiptInfo = receiptFiles.get(i);
                 if (receiptInfo) {
@@ -425,15 +411,10 @@ export function ExpensesModal({
                         );
                     }
 
-                    const receiptRes = await uploadExpenseReceipt(
+                    await uploadExpenseReceipt(
                         createdExpense.id,
                         receiptInfo.file,
                     );
-                    if (!receiptRes.ok) {
-                        throw new Error(
-                            `Expense "${exp.itemName}" was saved, but receipt upload failed (status ${receiptRes.status}).`,
-                        );
-                    }
                 }
             }
 
@@ -442,7 +423,13 @@ export function ExpensesModal({
             onClose();
         } catch (err) {
             console.error("Error saving expenses:", err);
-            toast.error(editingExpense ? "Error updating expense" : "Error saving expenses");
+            toast.error(
+                err instanceof Error
+                    ? err.message
+                    : editingExpense
+                        ? "Error updating expense"
+                        : "Error saving expenses",
+            );
         }
     };
 
@@ -519,9 +506,11 @@ export function ExpensesModal({
                                             <                                                UserSelectDropdown
                                                 isCreatable={false}
                                                 value={values.expenses[index].poc || ""}
-                                                onChange={name =>
-                                                    setFieldValue(`expenses[${index}].poc`, name)
-                                                }
+                                                onChange={name => {
+                                                    setFieldValue(`expenses[${index}].poc`, name);
+                                                    const matched = users.find(u => u.name?.trim() === name.trim());
+                                                    setFieldValue(`expenses[${index}].userId`, matched ? matched.id : "");
+                                                }}
                                                 label={
                                                     <span className="inline-flex items-center gap-1">
                                                         Spent By

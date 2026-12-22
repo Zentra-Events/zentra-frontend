@@ -53,14 +53,18 @@ Main areas in the left-side menu:
 **Finances**
 
 - Expenses — view and manage event expenses, attach and view receipts
-- Bills — currently “Coming Soon”
+- Bills — client and vendor bills, credit notes, bill documents
 - Reports — currently “Coming Soon”
+
+**Funds**
+
+- Fund Allocation — allocate funds to events or users, transfers, salary, returns
 
 **Administrations**
 
 - Users — staff accounts and roles
 
-If you open Schedules, Bills, or Reports you will see a
+If you open Schedules or Reports you will see a
 “Coming Soon” page with a link back to Dashboard.
 
 ## 2. Getting Started
@@ -616,10 +620,12 @@ Inside Event Details you will also see:
   25 MB) when creating or editing an expense. From the Expenses list or
   Event Finance modal, click View Receipt to preview the file and
   Download to save it. Receipts can be replaced or removed while editing.
-- Fund Allocation: allocate funds to a staff user for an event. Enter the
-  Assignee, Allocated Amount, and Allocated Date. The Event Finance
-  summary shows Total Allocated, Total Expenses, and Available Balance
-  (allocated minus expenses). Allocations can be edited or deleted.
+- Fund Allocation: allocate funds to an event (Master Fund) or to a staff
+  user (User Fund). Enter the Assignee (for user funds), Allocated Amount,
+  and Allocated Date. The Event Finance summary shows Total Allocated,
+  Total Expenses, Available Balance, and Total User Allocated. Each
+  allocation row shows a usage bar (expense amount vs allocated amount).
+  Allocations can be edited or deleted via the row menu.
 - Billing & Tax / Billing Details: Billing Address, PAN, GST %,
   TDS %, Service Charge, Advance Amount, Discounts. Save Billing
   Details updates the event billing used in summaries.
@@ -627,18 +633,106 @@ Inside Event Details you will also see:
 ### Event Finance Modal
 
 Open the Event Finance modal from Event Details to manage funds and
-expenses together. It has two tabs:
+expenses together for a single event. It shows summary cards
+(Total Allocated, Total Expenses, Available Balance, Total User
+Allocated) and has two tabs:
 
-**Fund Allocation** — a table of allocations with Assignee, Allocated
-Amount, Expense Amount, Balance, Allocated Date, and a usage bar. Use
-Allocate Funds to create, Edit or Delete via the row menu.
+**Fund Allocation** — a table of allocations with Fund Holder
+(Master Fund for event-wise, or the staff user's name for user-wise),
+Account Type (Event or User), Allocated Amount, Expense Amount, Balance,
+Allocated Date, and a usage bar. Use **Allocate Funds** (or **Allocate
+User Fund** when a Master Fund already exists) to create a new
+allocation. Use the row menu to **Edit** or **Delete** an allocation.
+Click **View Expenses** on a row to switch to the Expenses tab.
 
 **Expenses** — a table of expenses for the event with Item Name, Amount,
 Type, Comments, Spent By, Status, Created Date, and a Receipt column.
-Use Create Expense to add one; Edit or Delete from the row menu.
+Use **Create Expense** to add one; **Edit** or **Delete** from the row
+menu. Click a receipt row to preview or download the attached file.
 
-The summary cards at the top show Total Allocated, Total Expenses,
-Available Balance, and Pending Expenses.
+The footer shows allocation and expense counts. Click **View
+Transactions** to open the Transaction History page for this event.
+
+#### Fund Allocation modes
+
+There are two allocation modes:
+
+- **Event-wise (Master Fund)** — allocates a lump sum to the event
+  itself. The event field is preset and read-only. No assignee or
+  payment mode is required. This creates the master pool from which user
+  allocations are drawn.
+- **User-wise** — allocates funds to a specific staff user for the
+  event. You must select an Assignee, enter an Allocated Amount greater
+  than zero, choose a Payment Mode (Cash, UPI, Credit Card, Debit Card,
+  Internet Banking), and set an Allocation Date. One user allocation is
+  allowed per user per event; use Edit or Delete to change it.
+
+When no Master Fund exists yet, **Allocate Funds** opens in event-wise
+mode. Once a Master Fund exists, **Allocate User Fund** opens in
+user-wise mode with the event preselected.
+
+#### Fund Allocation validations
+
+- Allocated amount must be greater than zero.
+- `userId` must be null when accountType is EVENT; `userId` is required
+  when accountType is USER.
+- `parentAccountId` must be null when accountType is EVENT.
+- Only one fund allocation is allowed per event when accountType is
+  EVENT; only one per user per event when accountType is USER. Use
+  update or delete instead of creating a duplicate.
+- Blank allocation ID returns HTTP 400; deleting a non-existent
+  allocation returns HTTP 404.
+- Invalid allocation API responses return `{"error": "<message>"}` with
+  HTTP 400.
+
+#### Fund Allocation Page
+
+The standalone Fund Allocation page (Funds > Fund Allocation) shows
+fund allocations across all users or events in two view modes:
+
+- **User-wise** — select a staff user to see all their fund allocations
+  across events. Summary cards show Total Allocated, Total Expenses,
+  Total Transfer In, Total Transfer Out, Total Returned, and Available
+  Balance. Breakdown rows show per-event allocations.
+- **Event-wise** — select an event to see its Master Fund allocation
+  (EVENT account type) and all user allocations for that event.
+
+**Actions from the Fund Allocation page**
+- **Allocate Funds** — create a new fund allocation (event-wise Master
+  Fund or user-wise User Fund).
+- **Transfer Funds** — transfer funds between events (event-wise) or
+  between users (user-wise). Enter source and destination event/user,
+  amount, and transaction date.
+- **Salary / Advance** — allocate salary or advance to a user for an
+  event. Enter user, event, amount, payment date, and payment mode.
+- **Return Request** — request return of advanced funds for a user and
+  event. Enter event, return amount, and request date.
+- **Transaction History** — click View Transactions on any allocation
+  card to see all transactions for that event or user.
+- **Edit / Delete** — use the row menu to edit or delete an allocation.
+  Deleting cannot be undone.
+
+#### Fund Transfer validations
+
+- `accountType` must be EVENT or USER.
+- `transferDate` and `transferAmount` (greater than zero) are required.
+- EVENT transfers require `sourceEventId` and `targetEventId`; no user
+  IDs are allowed.
+- USER transfers require `sourceUserId` and `targetUserId`; no event
+  IDs are allowed.
+- Source and destination users must differ in user-wise mode.
+
+#### Salary / Advance validations
+
+- `userId`, `parentAccountId`, `eventId`, `paymentDate` are required.
+- `amount` must be zero or greater.
+
+#### Return Request validations
+
+- `eventId` and `returnAmount` (greater than zero) are required.
+- `requestDate` is optional.
+- Delegates to the transaction service; no controller-side validation
+  beyond the form.
 
 ### Expenses Page (Expense Management)
 
@@ -655,16 +749,206 @@ events. It supports:
 Every expense must belong to an event, so creating one from the global
 page opens an event picker first.
 
+#### Expense modal on the Event Detail Page
+
+Expenses can also be created and managed from the Event Finance modal
+(Expenses tab) inside Event Details:
+
+1. Open Event Details and click **Manage Expenses** (Expenses card).
+2. In the Event Finance modal, switch to the **Expenses** tab.
+3. Click **Create Expense** and enter Item Name, Amount, Type
+   (Estimated/Actual), Status, Comments, and Spent By.
+4. Optionally attach a receipt (JPG, JPEG, PNG, or PDF, up to 25 MB).
+5. Click Save. The expense appears in the event's expense table and in
+   the global Expenses page.
+6. Use the row menu to Edit or Delete an expense (edit/delete requires
+   the backend to return an expense ID). Click View Receipt to preview
+   the attachment; click Download to save it.
+
+#### Expense validations
+
+- Every expense must have an Item Name and an Amount above zero.
+- Receipt upload requires a file and a valid content type
+  (image/jpeg, image/jpg, image/png, application/pdf); files over the
+  size limit return HTTP 413.
+- Missing expense ID returns HTTP 400; expense not found returns HTTP
+  404.
+- Invalid pagination parameters (page < 0 or size < 1) return
+  `{"error": "Invalid pagination parameters"}`, HTTP 400.
+- Missing `eventID` on summary/by-event endpoints returns HTTP 400.
+
+### Transaction History Page
+
+The Transaction History page (`/transaction-history?eventId=<eventId>`)
+shows a paginated list of all fund transactions for an event: allocations,
+transfers, salary advances, return requests, and expenses. Each row shows
+the description, date, payment mode, counterparty, type badge, status
+badge, and signed amount (+ for credit, - for debit).
+
+1. Open Event Details and click **View Transactions** in the Event
+   Finance modal footer, or navigate directly to the Transaction History
+   page and select an event.
+2. Use the filters to narrow the list: search by description, filter by
+   user, event, transaction type, or status.
+3. Change the page size (5, 10, 25, 50) and page through the results.
+4. Click **Reset** to clear all filters and return to page 1.
+
+#### Add / Edit / Delete transactions
+
+Users with manage permission (SUPER_ADMIN) can:
+
+- **Add** a transaction: enter type, status, amount, date, payment mode,
+  from/to users or events, and description.
+- **Edit** a transaction: open the row menu and select Edit.
+- **Delete** a transaction: open the row menu and select Delete; this
+  cannot be undone.
+
+#### Transaction statuses
+
+Statuses include Pending, Completed, Rejected, Cancelled, and Reversed.
+For RETURN_REQUEST transactions in PENDING status, an admin can change
+the status to Completed or Rejected; completing a return request
+requires the current user ID.
+
+#### Transaction types
+
+- Allocation — fund allocation to an event or user
+- Transfer — fund transfer between events or users
+- Salary — salary advance to a user
+- Return — return request for advanced funds
+- Expense — expense recorded against an event
+
+Credits are shown with a "+" sign and debits with a "-" sign.
+
+#### Transaction validations
+
+- Transaction API errors return `{"error": "<message>"}` with HTTP 400.
+- Transaction not found returns HTTP 404 with an empty body.
+- Deleting transactions by event ID returns HTTP 404 when none exist.
 
 
-## 14. Cost Summary
+## 14. Bills
+
+### Purpose
+Bills record what you bill to clients (client bills) and what vendors
+bill you (vendor bills). Bills are tied to events and are raised from
+the approved estimate / purchase order data of an event.
+
+### Client Bills
+
+A client bill is raised against an event and sent to the client for
+payment. It carries the bill number (`CB/<eventID>/<MM-YYYY>`),
+estimate reference, client PO number, amounts received, and TDS
+deducted by the client.
+
+**Lifecycle statuses:** Pending, Unpaid, Partially Paid, Paid,
+Overdue, Draft, Cancelled, Rejected, Credit Note Issued.
+
+**How to use it**
+1. Open Event Details and click **Manage Client Bills** (Client
+   Billing & Tax card), or go to Bills > Client Bills.
+2. Review the estimate data pulled into the bill preview.
+3. Enter bill details: bill number, bill date, event date, client PO
+   number, phone/company, estimate number.
+4. Enter amounts received from the client and TDS paid by the client.
+5. Click **Generate Bill** to create the bill; the status is set by the
+   backend based on received vs outstanding amounts.
+6. Use the row menu to **Edit** bill details, **Change Status**,
+   **Preview** (PDF/Excel), **Email**, or **Delete**.
+7. Use **Export** to download the filtered list as CSV.
+
+**Client Bill fields**
+| Field | What to enter |
+| ----- | ------------- |
+| Bill Number | Auto-generated (CB/<eventID>/<MM-YYYY>) |
+| Bill Date | Date the bill is raised |
+| Event | Event the bill belongs to |
+| Event Date | Event date |
+| Client PO Number | Client's purchase order reference |
+| Phone / Company | Client contact phone/company |
+| Estimate No | Estimate version the bill is raised against |
+| Bill Received From Client | Amount received from client |
+| TDS Paid by Client | TDS deducted by client |
+
+**Bill Preview**
+The preview shows Taxable amount, GST, Total bill amount, Net bill
+amount, Amount Received from Client, TDS Amount Received from Client,
+and Outstanding balance. Review before generating.
+
+### Vendor Bills
+
+A vendor bill records what a vendor bills you for an event. It carries
+the invoice number (`VB/<eventID>/<vendorKey>/<MM-YYYY>`), vendor
+details (name, address, GST, PAN), items, and amounts paid/outstanding.
+
+**How to use it**
+1. Go to Bills > Vendor Bills.
+2. Search by bill number, vendor, event, or GSTIN.
+3. Filter by event or status.
+4. Use the row menu to **Edit** vendor details, **Change Status**,
+   **Preview**, or **Delete**.
+5. Use **Export** to download the filtered list as CSV.
+
+**Vendor Bill fields**
+| Field | What to enter |
+| ----- | ------------- |
+| Invoice Number | Auto-generated (VB/<eventID>/<vendorKey>/<MM-YYYY>) |
+| Vendor Name | Supplier name |
+| Email / Phone / Address | Vendor contact details |
+| GST | Vendor GSTIN |
+| PAN | Vendor PAN |
+| GST Certificate | Vendor GST certificate reference |
+| Place of Supply | Place of supply for GST |
+| Account Holder Name | Bank account holder name |
+| Bill Create Date | Date the vendor bill was created |
+| Event Date | Event date |
+
+**Vendor Bill Document**
+You can upload a vendor bill document (invoice file) as supporting
+evidence. Allowed types include PDF and images (JPEG, JPG, PNG).
+Use the document actions to upload, view, download, or delete the
+attached file.
+
+### Credit Notes
+
+A Credit Note is issued against a client bill when you need to reduce
+or cancel the amount billed (for example, an overcharge or returned
+services). It references the original bill and carries its own number,
+date, reason, and line items.
+
+**How to use it**
+1. Open the Client Bills panel inside Event Details, or go to Bills >
+   Client Bills.
+2. Open an existing client bill and click **Create Credit Note** (or
+   the credit note action on the bill row).
+3. Enter the Credit Note number, date, and reason.
+4. Choose how to build the credit note items:
+   - **Pick from Estimate** — select items from the linked estimate
+     version(s).
+   - **Manual Items** — add line items manually with name, details,
+     quantity, days, and rate.
+5. Review the credit note preview (Credit Note document layout).
+6. Click **Save / Issue Credit Note**. The original bill's status moves
+   to **Credit Note Issued**.
+7. Use **Preview** (PDF/Excel) and **Send to Client** to email the
+   credit note with the PDF attached.
+
+**Credit Note fields**
+| Field | What to enter |
+| ----- | ------------- |
+| Credit Note Number | Credit note reference |
+| Credit Note Date | Date the credit note is issued |
+| Reason | Reason for issuing the credit note |
+| Items | Items credited (from estimate or manual) |
+
+## 15. Cost Summary
 
 Cost Summary appears in estimate and purchase screens as a total
 bar with an expandable breakdown. Click the arrow to see items,
 then totals. It shows how item lines, additional costs, service
 charge, discount, GST/TDS build the final amount.
 
-## 15. Profit Summary
+## 16. Profit Summary
 
 Shown in Purchase Order Preview for administrators as an internal
 profit-and-loss view. It compares what the client is billed against
@@ -689,7 +973,7 @@ Vendor GST/TDS feed vendor net costs. Additional estimates are
 included once merged. Ask finance/admin if a figure looks wrong;
 profit is calculated automatically and cannot be edited manually.
 
-## 16. Notifications / Email
+## 17. Notifications / Email
 
 - Bell icon shows unread count; click to open All/Unread,
   read messages, and Mark all as read.
@@ -703,7 +987,7 @@ profit is calculated automatically and cannot be edited manually.
   to open a proposal preview and an email draft (To, CC, Subject,
   Body) before sending.
 
-## 17. Reports
+## 18. Reports
 
 Reports menu exists but currently shows “Coming Soon”. Use Export
 on each list and Preview downloads for records until reports are
@@ -724,7 +1008,7 @@ released.
   exists that can see extra figures such as item Rate in the
   checklist preview.
 
-## 18. Important Rules to Remember
+## 19. Important Rules to Remember
 
 1. Start from Enquiry; do not create an event first.
 2. Only an approved/final estimate creates an event.
@@ -739,10 +1023,15 @@ released.
 8. Every Delete needs confirmation and cannot be undone.
 9. Terms and Conditions required before estimate download/email.
 10. Profit Summary is view-only and admin-visible.
-11. Schedules, Bills, and Reports currently show “Coming Soon”.
-    Expenses is active under Finances.
+11. Schedules and Reports currently show “Coming Soon”.
+    Expenses and Bills are active under Finances.
+12. Fund Allocation: one Master Fund per event; one User Fund per user
+    per event. Allocated amount must be greater than zero.
+13. Transaction History: credits show "+", debits show "-". Add/Edit/
+    Delete require manage permission (SUPER_ADMIN).
+14. Expense receipts: JPG, JPEG, PNG, or PDF only, max 25 MB.
 
-## 19. Common Business Scenarios
+## 20. Common Business Scenarios
 
 ### Scenario 1 — New Client Enquiry
 Receive request > Enquiries > Create Enquiry > select/type client
@@ -775,7 +1064,7 @@ financials, consolidated summary, client billed amount, vendor
 costs, Profit and Net Hand. Update billing/received/advance data
 if balances look off.
 
-## 20. Frequently Asked Questions
+## 21. Frequently Asked Questions
 
 - What is an enquiry? A recorded client event request and the
   starting point.
@@ -797,10 +1086,23 @@ if balances look off.
   Profit Summary, admin-visible.
 - Why cannot download estimate? Enter Terms and Conditions first.
 - Why no vendor/stock warning? Informational; save and assign later.
-- Bills/Expenses/Reports? Expenses is active; Bills and Reports are
+- Bills/Expenses/Reports? Expenses and Bills are active; Reports is
   still Coming Soon. Use Export on each list for records.
+- What is a client bill? A bill raised against an event and sent to the
+  client for payment.
+- What is a vendor bill? A bill recording what a vendor bills you for
+  an event.
+- What is a credit note? A document issued against a client bill to
+  reduce or cancel the billed amount.
+- What is Fund Allocation? Allocating funds to an event (Master Fund)
+  or a staff user (User Fund) for an event.
+- What is Fund Transfer? Moving funds between events or users.
+- What is Salary / Advance? Paying salary or advance to a staff user
+  for an event.
+- What is Return Request? Requesting return of advanced funds from a
+  user.
 
-## 21. Troubleshooting / Common User Issues
+## 22. Troubleshooting / Common User Issues
 
 | Issue | What to do |
 | ----- | ---------- |
@@ -820,8 +1122,16 @@ if balances look off.
 | Funds not showing in Event Finance | Open the modal from Event Details; allocations and expenses are per event |
 | Coming Soon page | That module is not active; return to Dashboard |
 | Delete confirmation | Cancel to keep; Delete is permanent |
+| Fund Allocation blocked | Allocated amount must be > 0; one Master Fund per event, one User Fund per user per event |
+| Transaction History empty | Select an event/user; check type and status filters |
+| Expense receipt won't upload | Use JPG/JPEG/PNG/PDF, max 25 MB |
+| Bill not generating | Review estimate data and enter required bill details before Generate |
+| Credit Note not issuing | Pick items from estimate or add manual items, then Save/Issue |
+| Vendor bill document missing | Upload a PDF/JPEG/PNG document via the vendor bill document action |
+| Fund Transfer blocked | Source and destination must differ; EVENT needs event IDs, USER needs user IDs |
+| Salary blocked | Amount must be zero or greater; user, event, parent account, and payment date required |
 
-## 22. Glossary
+## 23. Glossary
 
 | Term | Meaning |
 | ---- | ------- |
@@ -847,7 +1157,92 @@ if balances look off.
 | Terms and Conditions | Commercial terms on estimate |
 | Role | Access level: Admin, User, or Customer (Super Admin hidden) |
 | Expense | Money spent on an event; has type (Estimated/Actual), status, person, and optional receipt |
-| Fund Allocation | Funds assigned to a staff user for an event; tracked against expenses to show available balance |
+| Fund Allocation | Funds assigned to an event (Master Fund) or a staff user (User Fund) for an event; tracked against expenses to show available balance |
+| Transaction History | Paginated list of fund transactions (allocation, transfer, salary, return, expense) with credits (+) and debits (-) |
+| Master Fund | Event-wise fund allocation; the master pool for an event |
+| User Fund | User-wise fund allocation to a specific staff user for an event |
+| Client Bill | Bill raised against an event and sent to the client for payment |
+| Vendor Bill | Bill recording what a vendor bills you for an event |
+| Credit Note | Document issued against a client bill to reduce or cancel the billed amount |
+| Fund Transfer | Movement of funds between events or users |
+| Salary Advance | Salary or advance paid to a staff user for an event |
+| Return Request | Request to return advanced funds from a user |
+
+## 24. API Validation Reference
+
+Zentra returns validation errors as `{"error": "<message>"}` with HTTP
+400 (unless noted otherwise). There are no custom application error
+codes; the HTTP status code is the error indicator.
+
+### Fund Allocation (`/fund-allocations`)
+
+**Create Fund Allocation**
+- `userId` must be null when accountType is EVENT.
+- `parentAccountId` must be null when accountType is EVENT.
+- `totalAllocated` must be greater than zero.
+- `userId` is required when accountType is USER.
+- Only one fund allocation per event (EVENT) or per user per event
+  (USER); use update or delete instead.
+
+**Transfer Funds**
+- `accountType` must be EVENT or USER.
+- `transferDate` and `transferAmount` (greater than zero) are required.
+- EVENT transfers require `sourceEventId` and `targetEventId`; no
+  user IDs.
+- USER transfers require `sourceUserId` and `targetUserId`; no event
+  IDs.
+
+**Salary Allocation / Advance**
+- `userId`, `parentAccountId`, `eventId`, `paymentDate` are required.
+- `amount` must be non-negative.
+
+**Get All Fund Allocations**
+- `accountType`, if provided, must be EVENT or USER.
+
+**Delete Fund Allocation**
+- Blank ID returns HTTP 400 (empty body).
+- Non-existent allocation returns HTTP 404 (empty body).
+
+### Transaction (`/transactions`)
+
+- Transaction not found returns HTTP 404 (empty body).
+- Deleting transactions by event ID returns HTTP 404 when none exist.
+- API errors return `{"error": "<message>"}` with HTTP 400.
+
+### Expense (`/api/expenses`)
+
+- Missing `id` or `file` returns HTTP 400.
+- Invalid receipt content type (allowed: image/jpeg, image/jpg,
+  image/png, application/pdf) returns HTTP 400 (empty body).
+- Receipt file over the size limit returns HTTP 413 (empty body).
+- Expense not found returns HTTP 404 (empty body).
+- Missing `eventID` on summary/by-event endpoints returns HTTP 400.
+- Invalid pagination (`page < 0` or `size < 1`) returns
+  `{"error": "Invalid pagination parameters"}`, HTTP 400.
+
+### Bills (`/api/client-bills`, `/api/vendor-bills`)
+
+**Client Bills**
+- Missing required fields return HTTP 400.
+- Bill not found returns HTTP 404 (empty body).
+- Bill document upload requires exactly one file under the `file`
+  field; otherwise HTTP 400.
+- Invalid bill document content type returns HTTP 400 (empty body).
+
+**Vendor Bills**
+- Missing `id` returns HTTP 400.
+- Vendor bill not found returns HTTP 404 (empty body).
+- Vendor bill document upload requires exactly one file; otherwise
+  HTTP 400.
+- Invalid document content type returns HTTP 400 (empty body).
+
+### Global Error Handling
+
+| Status | Meaning | Body |
+|--------|---------|------|
+| 400 | Client validation error | `{"error": "<message>"}` or empty body |
+| 404 | Resource not found | Empty body |
+| 413 | Payload too large (file upload) | Empty body |
 
 *End of Guide. Keep this manual for training, onboarding, and
 daily operations.*

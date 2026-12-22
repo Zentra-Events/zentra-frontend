@@ -44,7 +44,7 @@ export function EnquiryField({ icon, label, value, copyValue, isPhone, spanFull,
                 ) : (
                     <span className="inline-flex w-full items-start text-sm font-medium text-foreground">
                         <span className="break-words whitespace-pre-wrap">{value}</span>
-                        {copyValue && <CopyButton text={copyValue} label={label} />}
+                        {copyValue && <CopyButton text={copyValue} label={label} className="opacity-0 group-hover:opacity-100" />}
                     </span>
                 )}
             </div>

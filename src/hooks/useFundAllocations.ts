@@ -154,19 +154,14 @@ export function useFundAllocations({
 
         setDeleting(true);
         try {
-            const res = await deleteFundAllocation(deleteTarget.id);
-            if (!res.ok) {
-                throw new Error(
-                    `Failed to delete fund allocation (status ${res.status})`
-                );
-            }
+            await deleteFundAllocation(deleteTarget.id);
             toast.success("Fund allocation deleted successfully");
             setDeleteTarget(null);
             await refetch();
             onSaved?.();
         } catch (err) {
             console.error("Error deleting fund allocation:", err);
-            toast.error("Failed to delete fund allocation. Please try again.");
+            toast.error(err instanceof Error ? err.message : "Failed to delete fund allocation.");
         } finally {
             setDeleting(false);
         }
@@ -193,9 +188,9 @@ export function useFundAllocations({
     /* ── Financial summary ───────────────────────────────────────── */
 
     const summary = {
-        totalAllocated: allocations.reduce((sum, a) => sum + a.assignedAmount, 0),
-        totalExpenseAmount: allocations.reduce((sum, a) => sum + a.expenseAmount, 0),
-        totalBalanceToPay: allocations.reduce((sum, a) => sum + a.balanceToPay, 0),
+        totalAllocated: allocations.reduce((sum, a) => sum + (a.totalAllocated ?? 0), 0),
+        totalExpenseAmount: allocations.reduce((sum, a) => sum + (a.totalExpenses ?? 0), 0),
+        totalBalanceToPay: allocations.reduce((sum, a) => sum + (a.totalBalance ?? a.availableBalance ?? 0), 0),
     };
 
     const buildActionItems = useCallback(

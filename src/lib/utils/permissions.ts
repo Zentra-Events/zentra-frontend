@@ -79,12 +79,15 @@ export function filterMenuItems(user: User | null, menuItems: NavSection[]): Nav
         .map(section => ({
             ...section,
             items: section.items.filter(item => {
-                // If item has no scopes, it's visible to all authenticated users
-                if (!item.scope || item.scope.length === 0) {
+                // If item has no roles/scopes, it's visible to all authenticated users
+                if ((!item.roles || item.roles.length === 0) && (!item.scope || item.scope.length === 0)) {
                     return true;
                 }
-                // Check if user has all required scopes for this item
-                return item.scope.every(scope => hasPermission(user, undefined, [scope]));
+                // Check if user has any of the required roles
+                const roleAllowed = !item.roles || item.roles.includes(user.role as Role);
+                // Check if user has all required scopes
+                const scopeAllowed = !item.scope || item.scope.every(scope => hasPermission(user, undefined, [scope]));
+                return roleAllowed && scopeAllowed;
             }),
         }))
         .filter(section => section.items.length > 0); // Remove sections with no visible items

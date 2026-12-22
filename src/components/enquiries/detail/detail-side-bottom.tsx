@@ -1,9 +1,9 @@
 "use client";
-import { Copy, Printer } from "lucide-react";
-import { toast } from "sonner";
+import { Printer } from "lucide-react";
 import { Enquiry } from "@/types/enquiry";
 import { formatShortDate } from "@/lib/utils/date";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { CopyIcon, TrashIcon } from "@/components/ui/icons";
 interface P {
     e: Enquiry;
@@ -22,12 +22,6 @@ export function DetailSideBottom(p: P) {
     // const title = e.eventName || e.title || "Event";
     const created = e.date ? formatShortDate(e.date) : "—";
     const by = (e as unknown as { createdBy?: string }).createdBy || e.assignee || "Rahul";
-    const cp = (t: string, m: string) => {
-        void navigator.clipboard?.writeText(t).then(
-            () => toast.success(m),
-            () => toast.error("Copy failed"),
-        );
-    };
     return (
         <>
             <div className="border-t border-border/70 pt-3">
@@ -41,14 +35,7 @@ export function DetailSideBottom(p: P) {
                         </p>
                         <p className="flex items-center gap-1 font-mono text-[11px] font-semibold text-foreground">
                             <span className="truncate">{e.id}</span>
-                            <button
-                                type="button"
-                                aria-label="Copy enquiry UID"
-                                onClick={() => cp(String(e.id), "Enquiry ID copied")}
-                                className="text-muted-foreground hover:text-foreground"
-                            >
-                                <Copy size={12} aria-hidden />
-                            </button>
+                            <CopyButton text={e.id} label="Enquiry ID" className="ml-1" />
                         </p>
                     </div>
                     <div>
@@ -57,14 +44,7 @@ export function DetailSideBottom(p: P) {
                         </p>
                         <p className="flex items-center gap-1 font-mono text-[11px] font-semibold text-foreground">
                             <span className="truncate">{e.eventID}</span>
-                            <button
-                                type="button"
-                                aria-label="Copy event code"
-                                onClick={() => cp(String(e.eventID), "Event code copied")}
-                                className="text-muted-foreground hover:text-foreground"
-                            >
-                                <Copy size={12} aria-hidden />
-                            </button>
+                            <CopyButton text={e.eventID ?? ""} label="Event code" className="ml-1" />
                         </p>
                     </div>
                 </div>

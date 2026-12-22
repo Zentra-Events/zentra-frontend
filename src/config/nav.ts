@@ -1,4 +1,4 @@
-import { Scope } from "@/types/auth";
+import { Role, Scope } from "@/types/auth";
 
 export interface NavItem {
     title: string;
@@ -8,6 +8,7 @@ export interface NavItem {
     external?: boolean;
     badge?: string;
     scope?: Scope[]; // Optional scopes required to view this nav item
+    roles?: Role[]; // Optional roles required to view this nav item
 }
 
 export interface NavSection {
@@ -71,6 +72,8 @@ export const sideMenuNav: NavSection[] = [
             { title: "Expenses", href: "/expenses", icon: "Wallet", scope: ["r:expenses"] },
             { title: "Bills", href: "/bills", icon: "Receipt", scope: ["r:bills"] },
             { title: "Reports", href: "/reports", icon: "BarChart", scope: ["r:reports"] },
+            { title: "Fund Allocation", href: "/fund-allocation", icon: "Wallet", scope: ["r:fundAllocations"] },
+            { title: "Transaction History", href: "/transaction-history", icon: "Receipt", roles: ["admin", "super_admin"] },
         ],
     },
     {

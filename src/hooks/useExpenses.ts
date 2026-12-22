@@ -169,17 +169,14 @@ export function useExpenses({
 
         setDeleting(true);
         try {
-            const res = await deleteExpense(deleteTarget.id);
-            if (!res.ok) {
-                throw new Error(`Failed to delete expense (status ${res.status})`);
-            }
+            await deleteExpense(deleteTarget.id);
             toast.success("Expense deleted successfully");
             setDeleteTarget(null);
             await refetch();
             onSaved?.();
         } catch (err) {
             console.error("Error deleting expense:", err);
-            toast.error("Failed to delete expense. Please try again.");
+            toast.error(err instanceof Error ? err.message : "Failed to delete expense.");
         } finally {
             setDeleting(false);
         }

@@ -48,7 +48,10 @@ export type Scope =
     | "r:checklists"
     | "w:checklists"
     | "r:clients"
-    | "w:clients";
+    | "w:clients"
+    | "r:fundAllocations"
+    | "w:fundAllocations"
+    | "a:fundAllocations";
 
 export type RoutePermission = {
     roles?: Role[];
