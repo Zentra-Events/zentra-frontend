@@ -40,6 +40,12 @@ export function __resetUsersCacheForTests(): void {
     usersInflight = null;
 }
 
+/** Reset the module-level user cache (e.g. on tenant change or logout). */
+export function resetUsersCache(): void {
+    usersCache = null;
+    usersInflight = null;
+}
+
 function extractUsers(payload: unknown): User[] {
     if (Array.isArray(payload)) return payload as User[];
     if (payload && typeof payload === "object") {

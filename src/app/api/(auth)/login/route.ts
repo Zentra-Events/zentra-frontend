@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server"
+import { getBackendHeaders, getBackendUrl } from "@/lib/api/api-server"
 
 export async function POST(request: NextRequest) {
-    const backendUrl = process.env.BACKEND_URL || "http://localhost:8080"
+    const backendUrl = getBackendUrl()
 
     try {
         const body = await request.json()
@@ -10,6 +11,7 @@ export async function POST(request: NextRequest) {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                ...getBackendHeaders(request),
             },
             body: JSON.stringify(body),
         })

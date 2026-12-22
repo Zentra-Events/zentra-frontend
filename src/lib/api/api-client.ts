@@ -10,6 +10,7 @@ import { getSecureItem, removeSecureItem } from "../secure-storage";
 import { notifySessionExpired } from "@/lib/auth/session";
 
 const AUTH_STORAGE_KEY = "zentra_auth";
+const TENANT_STORAGE_KEY = "zentra_tenant";
 
 interface AuthData {
     token: string;
@@ -20,7 +21,22 @@ interface AuthData {
 function handleUnauthorized(hasAuthToken: boolean): void {
     if (!hasAuthToken || typeof window === "undefined") return;
     removeSecureItem(AUTH_STORAGE_KEY);
+    removeSecureItem(TENANT_STORAGE_KEY);
     notifySessionExpired();
+}
+
+/**
+ * Get the tenant code from secure storage. Returns null when no tenant is
+ * configured (never silently falls back to `DEFAULT`).
+ */
+export function getTenantHeader(): string | null {
+    try {
+        const code = getSecureItem<string>(TENANT_STORAGE_KEY);
+        return code ?? null;
+    } catch (error) {
+        console.error("Failed to get tenant header:", error);
+        return null;
+    }
 }
 
 /**
@@ -54,12 +70,18 @@ export async function authenticatedFetch(
     options: RequestInit = {}
 ): Promise<Response> {
     const authHeader = getAuthHeader();
+    const tenantHeader = getTenantHeader();
 
     const headers = new Headers(options.headers || {});
 
     // Add authorization header if available
     if (authHeader) {
         headers.set("Authorization", authHeader);
+    }
+
+    // Add tenant header if available (never silently send DEFAULT)
+    if (tenantHeader) {
+        headers.set("X-Tenant-ID", tenantHeader);
     }
 
     // Add content-type if not specified and body is present
@@ -86,6 +108,7 @@ export async function authenticatedFetch(
  */
 export async function apiRequest(endpoint: string, options: RequestInit = {}): Promise<Response> {
     const authHeader = getAuthHeader();
+    const tenantHeader = getTenantHeader();
 
     const headers = new Headers(options.headers || {});
 
@@ -96,6 +119,11 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}): P
         console.log("[API Client] Adding auth headers:", authHeader.substring(0, 20) + "...");
     } else {
         console.warn("[API Client] No auth token found in secure storage");
+    }
+
+    // Add tenant header if available (never silently send DEFAULT)
+    if (tenantHeader) {
+        headers.set("X-Tenant-ID", tenantHeader);
     }
 
     if (options.body && !(options.body instanceof FormData) && !headers.has("Content-Type")) {

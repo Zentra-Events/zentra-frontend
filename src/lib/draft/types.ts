@@ -14,6 +14,8 @@ export interface DraftIdentity {
     draftId: string;
     enquiryId?: string;
     eventId?: string;
+    /** Tenant code the draft belongs to (used for cross-tenant isolation). */
+    tenantCode?: string;
 }
 
 export interface DraftRecord<TFormData = unknown> {
@@ -38,6 +40,8 @@ export interface DraftMetadata {
     entityId: string;
     enquiryId?: string;
     eventId?: string;
+    /** Tenant code the draft belongs to (used for cross-tenant isolation). */
+    tenantCode?: string;
     createdAt: number;
     lastModifiedAt: number;
     lastServerSaveAt?: number;

@@ -3,14 +3,19 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/auth";
+import { useTenant } from "@/context/tenant";
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const router = useRouter();
     const pathname = usePathname();
-    const { isAuthenticated, isLoading, sessionExpired } = useAuth();
+    const { isAuthenticated, isLoading: authLoading, sessionExpired } = useAuth();
+    const { tenantCode, isLoading: tenantLoading } = useTenant();
+
+    const loading = authLoading || tenantLoading;
 
     useEffect(() => {
-        if (!isLoading && !isAuthenticated) {
+        if (loading) return;
+        if (!isAuthenticated || !tenantCode) {
             const returnTo = typeof window === "undefined"
                 ? pathname
                 : `${pathname}${window.location.search}${window.location.hash}`;
@@ -18,10 +23,10 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
             if (sessionExpired) query.set("reason", "expired");
             router.replace(`/login?${query.toString()}`);
         }
-    }, [isAuthenticated, isLoading, pathname, router, sessionExpired]);
+    }, [isAuthenticated, tenantCode, loading, pathname, router, sessionExpired]);
 
-    // Show loading state while checking authentication
-    if (isLoading) {
+    // Show loading state while checking authentication / tenant
+    if (loading) {
         return (
             <div className="flex items-center justify-center min-h-screen">
                 <div className="text-center">
@@ -32,8 +37,8 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
         );
     }
 
-    // Don't render children if not authenticated
-    if (!isAuthenticated) {
+    // Don't render children if not authenticated or tenant not resolved
+    if (!isAuthenticated || !tenantCode) {
         return null;
     }
 

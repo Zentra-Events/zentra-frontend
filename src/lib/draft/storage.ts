@@ -16,6 +16,10 @@ const DEFAULT_DB_NAME = "zentra_drafts";
 const DEFAULT_VERSION = 1;
 const STORE_NAME = "drafts";
 
+function tenantDbName(tenantCode?: string): string {
+    return tenantCode ? `zentra_drafts_${tenantCode}` : DEFAULT_DB_NAME;
+}
+
 type StoredDraft = DraftRecord & {
     formData: unknown;
 };
@@ -34,8 +38,8 @@ export class DraftStorageService {
     private db: IDBDatabase | null = null;
     private initPromise: Promise<void> | null = null;
 
-    constructor(dbName = DEFAULT_DB_NAME, version = DEFAULT_VERSION) {
-        this.dbName = dbName;
+    constructor(tenantCode?: string, dbName?: string, version = DEFAULT_VERSION) {
+        this.dbName = dbName ?? tenantDbName(tenantCode);
         this.version = version;
     }
 
@@ -305,3 +309,8 @@ export class DraftStorageService {
 }
 
 export const draftStorage = new DraftStorageService();
+
+/** Create a tenant-scoped draft storage instance (`zentra_drafts_<tenantCode>`). */
+export function createDraftStorage(tenantCode?: string): DraftStorageService {
+    return new DraftStorageService(tenantCode);
+}
