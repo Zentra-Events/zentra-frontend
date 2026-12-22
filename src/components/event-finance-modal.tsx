@@ -5,6 +5,7 @@ import { WalletIcon, ReceiptIcon } from "lucide-react";
 
 import { Modal, ModalBody, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
+import { ExternalLinkIcon } from "@/components/ui/icons";
 import { Tabs } from "@/components/ui/tabs";
 import { useAuth } from "@/context/auth";
 import { hasPermission } from "@/lib/utils/permissions";
@@ -136,10 +137,7 @@ export function EventFinanceModal({ isOpen, onClose, eventData, eventID }: Event
 
     const { users } = useUsers();
 
-    const {
-        allocations,
-        refetch: refetchAllocations,
-    } = useFundAllocations({
+    const { allocations, refetch: refetchAllocations } = useFundAllocations({
         eventID: resolvedEventID || undefined,
         fetchOnMount: false,
     });
@@ -176,24 +174,24 @@ export function EventFinanceModal({ isOpen, onClose, eventData, eventID }: Event
         (sum, a) => sum + (a.totalAllocated ?? 0),
         0,
     );
-    const eventTotalExpenses = eventAllocations.reduce(
-        (sum, a) => sum + (a.totalExpenses ?? 0),
-        0,
-    );
+    const eventTotalExpenses = eventAllocations.reduce((sum, a) => sum + (a.totalExpenses ?? 0), 0);
     const eventAvailableBalance = eventAllocations.reduce(
         (sum, a) => sum + (a.totalBalance ?? a.availableBalance ?? 0),
         0,
     );
-    const totalUserAllocated = userAllocations.reduce(
-        (sum, a) => sum + (a.totalAllocated ?? 0),
-        0,
-    );
+    const totalUserAllocated = userAllocations.reduce((sum, a) => sum + (a.totalAllocated ?? 0), 0);
 
     const hasEventAllocation = allocations.some(a => a.accountType === "EVENT");
 
     const handleViewTransactions = () => {
         if (!resolvedEventID) return;
-        window.open(`/transaction-history?eventId=${encodeURIComponent(resolvedEventID)}`, "_blank");
+
+        const url = new URL(
+            `/transaction-history?eventId=${encodeURIComponent(resolvedEventID)}`,
+            window.location.origin,
+        );
+
+        window.open(url.toString(), "_blank", "noopener,noreferrer");
     };
 
     const handleViewExpenses = (_allocation: FundAllocation) => {
@@ -333,7 +331,9 @@ export function EventFinanceModal({ isOpen, onClose, eventData, eventID }: Event
                         <Button variant="outline" onClick={onClose}>
                             Close
                         </Button>
-                        <Button onClick={handleViewTransactions}>View Transactions</Button>
+                        <Button onClick={handleViewTransactions} icon={<ExternalLinkIcon size={16} aria-hidden="true" />}>
+                            View Transactions
+                        </Button>
                     </div>
                 </ModalFooter>
             </Modal>
