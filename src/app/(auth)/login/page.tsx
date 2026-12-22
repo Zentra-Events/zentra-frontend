@@ -29,7 +29,7 @@ export default function LoginPage() {
     const [error, setError] = useState<string | null>(null);
     const [userID, setUserID] = useState("");
     const [password, setPassword] = useState("");
-    const [tenantCode, setTenantCode] = useState<string | undefined>(process.env.DEFAULT_TENANT_CODE);
+    const [tenantCode, setTenantCode] = useState<string | undefined>(process.env.NEXT_PUBLIC_TENANT_CODE);
     const [sessionExpired, setSessionExpired] = useState(false);
 
     useEffect(() => {

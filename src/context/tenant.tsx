@@ -27,7 +27,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
         const resolveTenant = async () => {
             try {
                 const stored = getSecureItem<string>(TENANT_STORAGE_KEY);
-                const configured = process.env.DEFAULT_TENANT_CODE ?? null;
+                const configured = process.env.NEXT_PUBLIC_TENANT_CODE ?? null;
                 const code = stored ?? configured;
                 if (mounted) {
                     setTenantCode(code);
@@ -39,7 +39,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
                 }
             } catch {
                 if (mounted) {
-                    setTenantCode(process.env.DEFAULT_TENANT_CODE ?? null);
+                    setTenantCode(process.env.NEXT_PUBLIC_TENANT_CODE ?? null);
                 }
             } finally {
                 if (mounted) setIsLoading(false);
