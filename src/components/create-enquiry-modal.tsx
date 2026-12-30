@@ -691,9 +691,9 @@ export default function CreateEnquiryModal({
                                                             label: c.name,
                                                         }))}
                                                         value={(() => {
-                                                            const option = clients.find(
-                                                                c => c.id === values.client,
-                                                            );
+                                                            const option =
+    clients.find(c => c.id === values.client) ??
+    searchedClients.find(c => c.id === values.client);
                                                             if (option)
                                                                 return {
                                                                     value: option.id,
@@ -708,9 +708,9 @@ export default function CreateEnquiryModal({
                                                             return null;
                                                         })()}
                                                         onChange={selectedValue => {
-                                                            const selectedOption = clients.find(
-                                                                c => c.id === selectedValue,
-                                                            );
+                                                            const selectedOption =
+    clients.find(c => c.id === selectedValue) ??
+    searchedClients.find(c => c.id === selectedValue);
                                                             const personal = isPersonalEvent(
                                                                 values.eventType,
                                                             );

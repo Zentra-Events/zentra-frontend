@@ -85,7 +85,30 @@ export const API_ENDPOINTS = {
             event: (eventID: string | number) =>
                 `/api/vendor-bills/event?eventID=${encodeURIComponent(String(eventID))}`,
         },
+   
     },
+
+     proformaInvoices: {
+            list: "/api/perfoma-invoices",
+            create: "/api/perfoma-invoices",
+            detail: (id: string | number) =>
+                 `/api/perfoma-invoices/${encodeURIComponent(String(id))}`,
+            update: (id: string | number) =>
+            `/api/perfoma-invoices/${encodeURIComponent(String(id))}`,
+        delete: (id: string | number) =>
+            `/api/perfoma-invoices/${encodeURIComponent(String(id))}`,
+        byEvent: (eventID: string | number) =>
+            `/api/perfoma-invoices/event/${encodeURIComponent(String(eventID))}`,
+        byStatus: (status: string) =>
+            `/api/perfoma-invoices/status/${encodeURIComponent(status)}`,
+        byClient: (name: string) =>
+            `/api/perfoma-invoices/client?name=${encodeURIComponent(name)}`,
+        byInvoiceNumber: (invoiceNumber: string) =>
+            `/api/perfoma-invoices/invoice/${encodeURIComponent(invoiceNumber)}`,
+        byEstimate: (estimateNo: string) =>
+            `/api/perfoma-invoices/estimate/${encodeURIComponent(estimateNo)}`,
+    },
+
     expenses: {
         list: "/api/expenses",
         byEvent: (eventID: string | number) =>

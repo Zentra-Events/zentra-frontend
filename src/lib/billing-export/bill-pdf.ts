@@ -186,7 +186,7 @@ export async function generateBillPdfBlob(
         format: "a4",
     });
 
-    const margin = 10;
+    const margin = 7;
 
     const pageWidth = doc.internal.pageSize.getWidth();
     const pageHeight = doc.internal.pageSize.getHeight();
@@ -206,7 +206,7 @@ export async function generateBillPdfBlob(
     // 1. COMPANY HEADER
     // --------------------------------------------------
 
-    const companyHeaderHeight = 42;
+    const companyHeaderHeight = 25;
     const logoColumnWidth = 55;
     const companyColumnWidth = contentWidth - logoColumnWidth;
 
@@ -390,7 +390,7 @@ const rightDetails = isCreditNote
           },
       ];
 const detailColumnWidth = contentWidth / 2;
-const detailRowHeight = 8;
+const detailRowHeight = 5.5;
 const detailRowCount = Math.max(
     leftDetails.length,
     rightDetails.length,
@@ -472,12 +472,12 @@ if (isCreditNote) {
         {
             label: "Name",
             value: billTo?.name || "",
-            height: 7,
+            height: 5.5,
         },
         {
             label: "PAN",
             value: billTo?.pan || "",
-            height: 7,
+            height: 5.5,
         },
         {
             label: "GSTIN",
@@ -490,7 +490,7 @@ if (isCreditNote) {
         {
             label: "Address",
             value: billTo?.address || "",
-            height: 21,
+            height: 16.5,
         },
     ];
 
@@ -532,7 +532,7 @@ if (isCreditNote) {
         rightY += entry.height;
     });
 
-    y = billToStartY + 27;
+   y = billToStartY + 16.5;
 
     // --------------------------------------------------
     // 5. INVOICE ITEM TABLE
@@ -583,8 +583,8 @@ if (isCreditNote) {
 
             styles: {
                 font: "helvetica",
-                fontSize: 6.5,
-                cellPadding: 1,
+                fontSize: 5.3,
+                cellPadding: 0.8,
                 lineColor: [0, 0, 0],
                 lineWidth: 0.1,
                 overflow: "linebreak",
@@ -664,8 +664,8 @@ if (isCreditNote) {
             theme: "grid",
 
             styles: {
-                fontSize: 7.5,
-                cellPadding: 1.8,
+                fontSize: 5.8,
+                cellPadding: 0.8,
                 lineColor: [0, 0, 0],
                 lineWidth: 0.1,
                 textColor: [0, 0, 0],
@@ -762,7 +762,7 @@ const additionalMeta = isCreditNote
         const metaColumnWidth = contentWidth / 2;
 
         for (let index = 0; index < additionalMeta.length; index += 2) {
-            ensureSpace(9);
+            ensureSpace(7);
 
             const leftEntry = additionalMeta[index];
             const rightEntry = additionalMeta[index + 1];
@@ -772,7 +772,7 @@ const additionalMeta = isCreditNote
                 margin,
                 y,
                 metaColumnWidth,
-                9,
+                7,
                 `${leftEntry.label}: ${leftEntry.value || ""}`,
                 { fontSize: 7 },
             );
@@ -783,13 +783,13 @@ const additionalMeta = isCreditNote
                     margin + metaColumnWidth,
                     y,
                     metaColumnWidth,
-                    9,
+                    7,
                     `${rightEntry.label}: ${rightEntry.value || ""}`,
                     { fontSize: 7 },
                 );
             }
 
-            y += 9;
+            y += 7;
         }
     }
 
@@ -801,9 +801,9 @@ if (!options?.hideCompanyFooter) {
 
     const terms = footer?.termsAndConditions ?? [];
 
-    const termsHeight = Math.max(28, 7 + terms.length * 5);
+    const termsHeight = Math.max(28, 7 + terms.length * 4);
 
-    const bankBodyHeight = Math.max(35, termsHeight);
+    const bankBodyHeight = Math.max(25, termsHeight);
     const bankSectionHeight = 8 + bankBodyHeight;
 
     // Reserve space for bank details, terms and signatures together.
@@ -858,9 +858,9 @@ if (!options?.hideCompanyFooter) {
     // 10. COMMON SEAL AND AUTHORIZED SIGNATORY
     // --------------------------------------------------
 
-   ensureSpace(55);
+   ensureSpace(30);
 
-const signatureHeight = 48;
+const signatureHeight = 25;
 
 const leftSignatureX = margin;
 const rightSignatureX = margin + footerColumnWidth;
@@ -890,7 +890,7 @@ if (footer?.sealImage) {
         const props = doc.getImageProperties(sealImage.dataUrl);
 
         const maxWidth = footerColumnWidth - 10;
-        const maxHeight = 25;
+        const maxHeight = 15;
 
         const scale = Math.min(
             maxWidth / props.width,
@@ -925,7 +925,7 @@ if (footer?.signatureImage) {
         const props = doc.getImageProperties(signatureImage.dataUrl);
 
         const maxWidth = footerColumnWidth - 10;
-        const maxHeight = 18;
+        const maxHeight = 12;
 
         const scale = Math.min(
             maxWidth / props.width,
@@ -955,9 +955,9 @@ doc.setLineWidth(0.2);
 
 doc.line(
     rightSignatureX + footerColumnWidth - 42,
-    y + 32,
+    y + 17,
     rightSignatureX + footerColumnWidth - 3,
-    y + 32,
+    y + 17,
 );
 
 doc.setFont("helvetica", "bold");
@@ -966,7 +966,7 @@ doc.setFontSize(7);
 doc.text(
     "Authorized Signatory",
     rightSignatureX + footerColumnWidth - 3,
-    y + 39,
+    y + 21,
     { align: "right" },
 );
 
@@ -975,15 +975,23 @@ doc.setFont("helvetica", "normal");
 doc.text(
     footer?.authorizedSignatory || "",
     rightSignatureX + footerColumnWidth - 3,
-    y + 44,
+    y + 23,
     { align: "right" },
 );
 
 doc.text(
     footer?.commonSealText || "",
     leftSignatureX + 3,
-    y + 39,
+    y + 21,
 );}
+const finalPageCount = doc.getNumberOfPages();
+
+for (let page = 1; page <= finalPageCount; page++) {
+    doc.setPage(page);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.4);
+    doc.rect(3, 3, pageWidth - 6, pageHeight - 6);
+}
     return doc.output("blob");
 }
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Receipt, RefreshCw } from "lucide-react";
-
+import { ProformaInvoicePanel } from "./proforma-invoice-panel";
 import { Modal, ModalBody, ModalFooter } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/loading";
@@ -38,7 +38,7 @@ export function ClientBillingModal({
 }: ClientBillingModalProps) {
     const { user } = useAuth();
     const [billingDetailsOpen, setBillingDetailsOpen] = useState(false);
-
+const [activeTab, setActiveTab] = useState<"proforma" | "clientBills">("proforma");
     const canViewBills = hasPermission(user, undefined, ["r:bills"]);
     const canManageBills = hasPermission(user, undefined, ["w:bills"]);
 
@@ -105,6 +105,31 @@ export function ClientBillingModal({
                 }
             >
                 <ModalBody className="space-y-5">
+                    <div className="flex border-b border-border gap-6">
+    <button
+        type="button"
+        onClick={() => setActiveTab("proforma")}
+        className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "proforma"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+        }`}
+    >
+        Proforma Invoice
+    </button>
+
+    <button
+        type="button"
+        onClick={() => setActiveTab("clientBills")}
+        className={`pb-3 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "clientBills"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+        }`}
+    >
+        Client Bills
+    </button>
+</div>
                     {!canViewBills ? (
                         <div className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4 text-xs text-muted-foreground">
                             <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -128,7 +153,7 @@ export function ClientBillingModal({
                                 Retry
                             </Button>
                         </div>
-                    ) : (
+                   ) : activeTab === "clientBills" ? (
                         <ClientBillsPanel
                             event={event}
                             client={client}
@@ -147,7 +172,16 @@ export function ClientBillingModal({
                             onEditBillingDetails={() => setBillingDetailsOpen(true)}
                             canGenerate={canManageBills}
                         />
-                    )}
+
+                        ) : (
+    <ProformaInvoicePanel
+    event={event}
+    client={client}
+    estimates={estimates}
+    loading={loading}
+    canGenerate={canManageBills}
+/>
+)}
                 </ModalBody>
 
                 <ModalFooter className="flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
